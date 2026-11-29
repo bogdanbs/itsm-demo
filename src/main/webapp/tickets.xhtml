@@ -5,11 +5,53 @@
       xmlns:p="http://primefaces.org/ui">
 <h:head>
     <title>Tickets</title>
+    <style type="text/css">
+        .new-ticket-fields {
+            display: grid;
+            grid-template-columns: max-content minmax(0, 1fr);
+            align-items: center;
+            column-gap: 1rem;
+            row-gap: .75rem;
+        }
+
+        .new-ticket-fields > label {
+            text-align: right;
+        }
+
+        .new-ticket-actions {
+            display: flex;
+            justify-content: flex-end;
+            margin-top: 1.25rem;
+        }
+
+        .field-control {
+            display: flex;
+            flex-direction: column;
+            gap: .25rem;
+            min-width: 0;
+        }
+
+        .field-control .field {
+            width: 100%;
+            box-sizing: border-box;
+        }
+
+        @media (max-width: 480px) {
+            .new-ticket-fields {
+                grid-template-columns: 1fr;
+            }
+
+            .new-ticket-fields > label {
+                text-align: left;
+            }
+        }
+    </style>
 </h:head>
 <h:body style="max-width: 1220px; margin: 2rem auto; font-family: sans-serif;">
-    <h:form id="statusForm">
-        <p:growl id="messages" showDetail="true"/>
-        <p:dataTable var="ticket"
+    <f:loadBundle basename="ValidationMessages" var="validationMessages"/>
+    <h:form id="ticketForm">
+        <p:growl id="messages" globalOnly="true" showDetail="true"/>
+        <p:dataTable id="ticketsTable" var="ticket"
                      value="#{ticketsView.lazyModel}"
                      widgetVar="ticketsTableWidget"
                      lazy="true"
@@ -23,7 +65,17 @@
                      selectionMode="single"
                      sortMode="multiple">
             <f:facet name="header">
-                Tickets view
+                <div style="display: flex; align-items: center; justify-content: space-between;">
+                    <span>Tickets view</span>
+                    <p:commandButton value="New ticket"
+                                     process="@this"
+                                     action="#{createTicketController.prepare}"
+                                     update=":newTicketForm"
+                                     oncomplete="PF('createTicketDialog').show()"
+                                     icon="pi pi-plus-circle">
+                        <p:resetInput target=":newTicketForm"/>
+                    </p:commandButton>
+                </div>
             </f:facet>
             <p:column field="title" headerText="Title" sortBy="#{ticket.title}"
                       style="max-width: 200px; white-space: normal;">
@@ -66,5 +118,68 @@
             </p:column>
         </p:dataTable>
     </h:form>
+    <p:dialog id="createTicketDialog"
+              widgetVar="createTicketDialog"
+              onHide="PF('newTicketDueAtPicker').hide()"
+              header="Create ticket"
+              modal="true"
+              appendTo="@(body)"
+              resizable="false">
+        <h:form id="newTicketForm">
+            <p:messages id="globalMessages"
+                        globalOnly="true"
+                        showDetail="true"
+                        closable="true"/>
+            <div class="new-ticket-fields">
+                <p:outputLabel for="title" value="Title"/>
+                <div class="field-control">
+                    <p:inputText id="title" styleClass="field"
+                                 value="#{createTicketController.newTicketForm.title}"
+                                 required="true"
+                                 requiredMessage="#{validationMessages['ticket.title.required']}"/>
+                    <p:message for="title"/>
+                </div>
+
+                <p:outputLabel for="description" value="Description"/>
+                <div class="field-control">
+                    <p:inputTextarea id="description" styleClass="field"
+                                     value="#{createTicketController.newTicketForm.description}"
+                                     autoResize="true"/>
+                    <p:message for="description"/>
+                </div>
+
+                <p:outputLabel for="priority" value="Priority"/>
+                <div class="field-control">
+                    <p:selectOneMenu id="priority" styleClass="field"
+                                     value="#{createTicketController.newTicketForm.priority}"
+                                     required="true"
+                                     requiredMessage="#{validationMessages['ticket.priority.required']}">
+                        <f:selectItems value="#{createTicketController.newTicketForm.priorities}"/>
+                    </p:selectOneMenu>
+                    <p:message for="priority"/>
+                </div>
+
+                <p:outputLabel for="dueAt" value="Due at"/>
+                <div class="field-control">
+                    <p:datePicker id="dueAt" styleClass="field"
+                                  value="#{createTicketController.newTicketForm.dueAtLocal}"
+                                  required="true"
+                                  requiredMessage="#{validationMessages['ticket.dueAt.required']}"
+                                  widgetVar="newTicketDueAtPicker"
+                                  showTime="true"
+                                  hideOnDateTimeSelect="false"
+                                  pattern="dd.MM.yyyy HH:mm"/>
+                    <p:message for="dueAt"/>
+                </div>
+            </div>
+            <div class="new-ticket-actions">
+                <p:commandButton value="Create"
+                                 action="#{createTicketController.create}"
+                                 process="@form"
+                                 update="@form :ticketForm:ticketsTable"
+                                 oncomplete="if (!args.validationFailed) PF('createTicketDialog').hide();"/>
+            </div>
+        </h:form>
+    </p:dialog>
 </h:body>
 </html>

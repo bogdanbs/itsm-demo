@@ -21,7 +21,6 @@ import org.primefaces.model.SortMeta;
 import java.io.Serializable;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Map;
@@ -31,10 +30,8 @@ import java.util.UUID;
 @ViewScoped
 public class TicketsView implements Serializable {
 
-    public static final ZoneId EU_CH_ZONE_ID = ZoneId.of("Europe/Zurich");
-
     private static final DateTimeFormatter DUE_AT_FORMATTER =
-            DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm").withZone(EU_CH_ZONE_ID);
+            DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm").withZone(WebUtils.EU_CH_ZONE_ID);
 
     @Inject
     private TicketService ticketService;
@@ -74,7 +71,7 @@ public class TicketsView implements Serializable {
                     }
                     String field = meta.getField();
                     String strFilterValue = filterValue.toString();
-                    // MatchMode matchMode = meta.getMatchMode(); -> TODO to be implemented at a later point
+                    // TODO advanced search mode: begins with / contains
                     switch (columnMapper.get(field)) {
                         case STATUS -> status = TicketStatus.valueOf(strFilterValue.toUpperCase());
                         case CREATED_AT -> createdAt = getDateRange(meta);
@@ -133,8 +130,8 @@ public class TicketsView implements Serializable {
         Object raw = meta.getFilterValue();
         if (raw instanceof List<?> range && range.size() == 2 && range.get(0) instanceof LocalDate start && range.get(
                 1) instanceof LocalDate end) {
-            Instant fromInclusive = start.atStartOfDay(TicketsView.EU_CH_ZONE_ID).toInstant();
-            Instant toExclusive = end.plusDays(1).atStartOfDay(TicketsView.EU_CH_ZONE_ID).toInstant();
+            Instant fromInclusive = start.atStartOfDay(WebUtils.EU_CH_ZONE_ID).toInstant();
+            Instant toExclusive = end.plusDays(1).atStartOfDay(WebUtils.EU_CH_ZONE_ID).toInstant();
             return new TimeRange(fromInclusive, toExclusive);
         }
         return null;

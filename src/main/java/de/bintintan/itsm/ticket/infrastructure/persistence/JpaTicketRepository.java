@@ -90,7 +90,7 @@ public class JpaTicketRepository implements TicketRepository {
             return predicates;
         }
 
-        // TODO advanced seacrh mode: begins with / contains
+        // TODO advanced search mode: begins with / contains
         if (ticketQuery.status() != null) {
             predicates.add(cb.equal(root.get("status"), ticketQuery.status()));
         }
