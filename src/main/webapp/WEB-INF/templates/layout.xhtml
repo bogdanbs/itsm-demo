@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml"
+      xmlns:h="jakarta.faces.html"
+      xmlns:ui="jakarta.faces.facelets"
+      xmlns:p="http://primefaces.org/ui">
+
+<ui:insert name="metadata"/>
+
+<h:head>
+    <meta charset="UTF-8"/>
+    <title>
+        <ui:insert name="title">ITSM Demo</ui:insert>
+    </title>
+
+    <!-- placeholder for page-specific CSS, scripts, or meta tags -->
+    <ui:insert name="head"/>
+</h:head>
+
+<h:body style="max-width: 820px; margin: 2rem auto; font-family: sans-serif;">
+
+    <h:form id="sessionKeepAliveForm">
+        <!-- idle monitor (triggers 2 minutes before the timeout of the session) -->
+        <p:idleMonitor timeout="#{(facesContext.externalContext.getSession(false).maxInactiveInterval - 2) * 1000}"
+                       onidle="startSessionCountdown(60); PF('idleWarningDialog').show();"/>
+
+        <p:remoteCommand name="keepSessionAlive"
+                         process="@this"
+                         global="false"
+                         oncomplete="stopSessionCountdown(); PF('idleWarningDialog').hide();"/>
+    </h:form>
+
+    <p:dialog id="idleWarningDialog"
+              header="Session Expiring Soon"
+              widgetVar="idleWarningDialog"
+              modal="true"
+              closable="false"
+              resizable="false"
+              draggable="false">
+        <p>Your session will expire in <strong><span id="sessionCountdown">60</span></strong> seconds due to
+            inactivity.</p>
+        <button type="button" onclick="keepSessionAlive()">
+            <i class="pi pi-check" aria-hidden="true"></i>
+            Stay Logged In
+        </button>
+    </p:dialog>
+
+    <p:ajaxExceptionHandler type="jakarta.faces.application.ViewExpiredException"
+                            update="globalSessionExpiredDialog"
+                            onexception="stopSessionCountdown(); PF('idleWarningDialog').hide(); PF('globalSessionExpiredDialog').show();"/>
+
+    <p:dialog id="globalSessionExpiredDialog"
+              header="Session Expired"
+              widgetVar="globalSessionExpiredDialog"
+              modal="true"
+              closable="false"
+              resizable="false"
+              draggable="false">
+        <p>Your session has expired due to inactivity. Please log in or reload the page.</p>
+        <p:button value="Reload / Login"
+                  onclick="window.location.reload(); return false;"
+                  icon="pi pi-refresh"/>
+    </p:dialog>
+
+    <!-- Main page content -->
+    <div id="content">
+        <ui:insert name="content"/>
+    </div>
+
+    <ui:insert name="scripts"/>
+
+    <!-- client-side countdown timer script -->
+    <h:outputScript target="body">
+        let sessionCountdownTimer;
+        function startSessionCountdown(seconds) {
+            stopSessionCountdown();
+
+            const display = document.getElementById("sessionCountdown");
+            const deadline = Date.now() + seconds * 1000;
+
+            function updateCountdown() {
+                const remaining = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+                display.textContent = remaining;
+
+                if (remaining === 0) {
+                    clearInterval(sessionCountdownTimer);
+                    PF("idleWarningDialog").hide();
+                    PF("globalSessionExpiredDialog").show();
+                }
+            }
+
+            updateCountdown();
+            sessionCountdownTimer = setInterval(updateCountdown, 1000);
+        }
+
+        function stopSessionCountdown() {
+            if (sessionCountdownTimer !== null) {
+                clearInterval(sessionCountdownTimer);
+                sessionCountdownTimer = null;
+            }
+        }
+    </h:outputScript>
+
+</h:body>
+</html>

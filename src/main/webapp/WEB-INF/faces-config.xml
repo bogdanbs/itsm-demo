@@ -3,4 +3,23 @@
               xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
               xsi:schemaLocation="https://jakarta.ee/xml/ns/jakartaee https://jakarta.ee/xml/ns/jakartaee/web-facesconfig_4_0.xsd"
               version="4.0">
+
+    <application>
+        <resource-bundle>
+            <base-name>ValidationMessages</base-name>
+            <var>validationMessages</var>
+        </resource-bundle>
+        <resource-bundle>
+            <base-name>Messages</base-name>
+            <var>messages</var>
+        </resource-bundle>
+    </application>
+    <factory>
+        <exception-handler-factory>
+            org.primefaces.application.exceptionhandler.PrimeExceptionHandlerFactory
+        </exception-handler-factory>
+        <exception-handler-factory>
+            de.bintintan.itsm.common.interfaces.error.ApplicationErrorEventExceptionHandlerFactory
+        </exception-handler-factory>
+    </factory>
 </faces-config>

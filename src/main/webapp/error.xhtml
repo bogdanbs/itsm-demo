@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml"
+      xmlns:h="jakarta.faces.html"
+      xmlns:p="primefaces">
+
+<h:head>
+    <title>Error</title>
+</h:head>
+
+<h:body>
+    <h:form id="sessionExpiredForm">
+        <p:dialog id="genericErrorDialog"
+                  widgetVar="genericErrorDialog"
+                  header="Error occurred"
+                  modal="true"
+                  closable="false"
+                  draggable="false"
+                  resizable="false"
+                  responsive="true"
+                  visible="true"
+                  width="450">
+
+            <h:panelGroup layout="block"
+                          style="margin-bottom: 20px">
+                An error occurred.
+            </h:panelGroup>
+        </p:dialog>
+    </h:form>
+</h:body>
+</html>

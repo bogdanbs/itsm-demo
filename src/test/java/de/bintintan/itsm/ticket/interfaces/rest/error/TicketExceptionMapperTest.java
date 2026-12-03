@@ -1,16 +1,16 @@
 package de.bintintan.itsm.ticket.interfaces.rest.error;
 
-import de.bintintan.itsm.common.interfaces.rest.error.*;
+import de.bintintan.itsm.common.interfaces.rest.error.ConstraintViolationExceptionMapper;
+import de.bintintan.itsm.common.interfaces.rest.error.ErrorResponse;
+import de.bintintan.itsm.common.interfaces.rest.error.GenericExceptionMapper;
+import de.bintintan.itsm.common.interfaces.rest.error.ValidationErrorResponse;
 import de.bintintan.itsm.ticket.application.error.TicketNotFoundException;
-import de.bintintan.itsm.ticket.domain.TicketVersionConflictException;
 import de.bintintan.itsm.ticket.domain.InvalidStatusTransitionException;
-import de.bintintan.itsm.ticket.interfaces.rest.error.TicketNotFoundExceptionMapper;
-import de.bintintan.itsm.ticket.interfaces.rest.error.TicketProcessingExceptionMapper;
-import de.bintintan.itsm.ticket.interfaces.rest.error.TicketVersionConflictExceptionMapper;
+import de.bintintan.itsm.ticket.domain.TicketVersionConflictException;
+import jakarta.persistence.OptimisticLockException;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.ConstraintViolationException;
 import jakarta.validation.Path;
-import jakarta.persistence.OptimisticLockException;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
@@ -22,10 +22,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.util.List;
 import java.util.Set;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertInstanceOf;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -70,16 +67,15 @@ class TicketExceptionMapperTest {
     @Test
     void mapsVersionConflictToPreconditionFailed() {
         try (Response response = new TicketVersionConflictExceptionMapper().toResponse(
-                new TicketVersionConflictException(
-                        java.util.UUID.randomUUID(), 1, 2))) {
+                new TicketVersionConflictException(java.util.UUID.randomUUID(), 1, 2))) {
             assertEquals(Response.Status.PRECONDITION_FAILED.getStatusCode(), response.getStatus());
         }
     }
 
     @Test
     void mapsWrappedOptimisticLockFailuresToPreconditionFailed() {
-        try (Response response = new GenericExceptionMapper()
-                .toResponse(new RuntimeException("transaction failed", new OptimisticLockException()))) {
+        try (Response response = new GenericExceptionMapper().toResponse(
+                new RuntimeException("transaction failed", new OptimisticLockException()))) {
             assertEquals(Response.Status.PRECONDITION_FAILED.getStatusCode(), response.getStatus());
             ErrorResponse body = assertInstanceOf(ErrorResponse.class, response.getEntity());
             assertEquals(Response.Status.PRECONDITION_FAILED.getStatusCode(), body.status());
