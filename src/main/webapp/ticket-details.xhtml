@@ -96,6 +96,20 @@
                                  style="margin-left: auto"
                                  icon="pi pi-save"
                                  disabled="#{ticketDetailController.canReopenDisabled}"/>
+                <p:commandButton value="Request input"
+                                 action="#{ticketDetailController.requestInput}"
+                                 process="@this"
+                                 update="@form"
+                                 style="margin-left: auto"
+                                 icon="pi pi-save"
+                                 disabled="#{ticketDetailController.canRequestInputDisabled}"/>
+                <p:commandButton value="Reply"
+                                 action="#{ticketDetailController.reply}"
+                                 process="@this"
+                                 update="@form"
+                                 style="margin-left: auto"
+                                 icon="pi pi-save"
+                                 disabled="#{ticketDetailController.canReplyDisabled}"/>
             </div>
 
             <p:dialog header="Assign and start ticket"

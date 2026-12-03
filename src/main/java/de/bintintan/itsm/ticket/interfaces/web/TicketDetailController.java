@@ -48,7 +48,13 @@ public class TicketDetailController implements Serializable {
         assigneeId = ticket.getAssigneeId();
         ticketStatusDTO = new TicketStatusDTO(ticket.getStatus(),
                 ticket.getStatus() == TicketStatus.OPEN && ticket.getStatus().canTransitionTo(TicketStatus.IN_PROGRESS),
-                ticket.canResolve(), ticket.canClose(), ticket.canHold(), ticket.canResume(), ticket.canReopen());
+                ticket.canResolve(),
+                ticket.canClose(),
+                ticket.canHold(),
+                ticket.canResume(),
+                ticket.canReopen(),
+                ticket.canRequestInput(),
+                ticket.canReply());
         return null;
     }
 
@@ -70,6 +76,14 @@ public class TicketDetailController implements Serializable {
 
     public boolean isCanResumeDisabled() {
         return !ticketStatusDTO.canResume();
+    }
+
+    public boolean isCanRequestInputDisabled() {
+        return !ticketStatusDTO.canRequestInput();
+    }
+
+    public boolean isCanReplyDisabled() {
+        return !ticketStatusDTO.canReply();
     }
 
     public boolean isCanReopenDisabled() {
@@ -98,6 +112,14 @@ public class TicketDetailController implements Serializable {
 
     public String resume() {
         return executeTicketAction(() -> ticketService.resumeFromHold(id));
+    }
+
+    public String requestInput() {
+        return executeTicketAction(() -> ticketService.requestInput(id));
+    }
+
+    public String reply() {
+        return executeTicketAction(() -> ticketService.reply(id));
     }
 
     private String executeTicketAction(Runnable action) {
