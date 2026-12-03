@@ -91,22 +91,17 @@ public class Ticket {
     }
 
     public void requestUserInput(Instant now) {
-        if (!this.status.canTransitionTo(TicketStatus.PENDING_USER)) {
-            throw new InvalidStatusTransitionException(this.status, TicketStatus.PENDING_USER);
+        if (!canRequestInput()) {
+            throw new InvalidStatusTransitionException(status, TicketStatus.PENDING_USER);
         }
         transitionTo(TicketStatus.PENDING_USER, now);
         pendingUserSince = now;
     }
 
     public void onUserReply(Instant now) {
-        if (status == TicketStatus.PENDING_USER) {
-            TicketStatus next = (assigneeId != null) ? TicketStatus.IN_PROGRESS : TicketStatus.OPEN;
-            if (status.canTransitionTo(next)) {
-                transitionTo(next, now);
-            } else {
-                throw new InvalidStatusTransitionException(status, next);
-            }
-        }
+        TicketStatus target = replyTarget().filter(this::isTransitionAllowed).orElseThrow(
+                () -> new InvalidStatusTransitionException("Reply not allowed. Status " + status));
+        transitionTo(target, now);
     }
 
     public void putOnHold(Instant now) {
@@ -117,7 +112,7 @@ public class Ticket {
     }
 
     public void resumeFromHold(Instant now) {
-        TicketStatus target = resumeTarget().orElseThrow(
+        TicketStatus target = resumeTarget().filter(this::isTransitionAllowed).orElseThrow(
                 () -> new TicketProcessingException("Resuming from status ON_HOLD not allowed. Status " + status));
         transitionTo(target, now);
     }
@@ -139,7 +134,7 @@ public class Ticket {
     }
 
     public void reopen(Instant now) {
-        TicketStatus target = reopenTarget().orElseThrow(() -> new TicketProcessingException(
+        TicketStatus target = reopenTarget().filter(this::isTransitionAllowed).orElseThrow(() -> new TicketProcessingException(
                 "Only RESOLVED or CLOSED tickets can be reopened. Status " + status));
         transitionTo(target, now);
     }
@@ -154,6 +149,14 @@ public class Ticket {
 
     public boolean canHold() {
         return isTransitionAllowed(TicketStatus.ON_HOLD);
+    }
+
+    public boolean canRequestInput() {
+        return isTransitionAllowed(TicketStatus.PENDING_USER);
+    }
+
+    public boolean canReply() {
+        return replyTarget().filter(this::isTransitionAllowed).isPresent();
     }
 
     public boolean canResume() {
@@ -178,6 +181,13 @@ public class Ticket {
 
     private Optional<TicketStatus> resumeTarget() {
         if (status != TicketStatus.ON_HOLD) {
+            return Optional.empty();
+        }
+        return assigneeId != null ? Optional.of(TicketStatus.IN_PROGRESS) : Optional.of(TicketStatus.OPEN);
+    }
+
+    private Optional<TicketStatus> replyTarget() {
+        if (status != TicketStatus.PENDING_USER) {
             return Optional.empty();
         }
         return assigneeId != null ? Optional.of(TicketStatus.IN_PROGRESS) : Optional.of(TicketStatus.OPEN);

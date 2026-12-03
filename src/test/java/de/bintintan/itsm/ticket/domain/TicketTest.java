@@ -127,6 +127,18 @@ class TicketTest {
         assertEquals(source, ticket.getStatus());
     }
 
+    @ParameterizedTest
+    @EnumSource(value = TicketStatus.class, names = {"OPEN", "IN_PROGRESS", "ON_HOLD"})
+    void canRequestInputOnAllowedStatuses(TicketStatus source) {
+        assertTrue(ticketAt(source).canRequestInput());
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = TicketStatus.class, names = {"PENDING_USER", "RESOLVED", "CLOSED"})
+    void canRequestInputRejectsInvalidStatuses(TicketStatus source) {
+        assertFalse(ticketAt(source).canRequestInput());
+    }
+
     @Test
     void userReplyReturnsUnassignedTicketToOpenAndClearsPendingTime() {
         Ticket ticket = ticketAt(TicketStatus.PENDING_USER);
@@ -152,12 +164,27 @@ class TicketTest {
 
     @ParameterizedTest
     @EnumSource(value = TicketStatus.class, names = {"OPEN", "IN_PROGRESS", "ON_HOLD", "RESOLVED", "CLOSED"})
-    void userReplyDoesNothingUnlessTicketIsPending(TicketStatus source) {
+    void userReplyThrowsExceptionUnlessTicketIsPending(TicketStatus source) {
         Ticket ticket = ticketAt(source);
 
-        ticket.onUserReply(NOW);
+        assertThrows(InvalidStatusTransitionException.class, () -> ticket.onUserReply(NOW));
 
         assertEquals(source, ticket.getStatus());
+    }
+
+    @Test
+    void canReplyForAssignedAndUnassignedPendingTickets() {
+        Ticket unassignedTicket = ticketAt(TicketStatus.PENDING_USER);
+        Ticket assignedTicket = assignedTicketAt(TicketStatus.PENDING_USER);
+
+        assertTrue(unassignedTicket.canReply());
+        assertTrue(assignedTicket.canReply());
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = TicketStatus.class, names = {"OPEN", "IN_PROGRESS", "ON_HOLD", "RESOLVED", "CLOSED"})
+    void canReplyRejectsTicketsNotPending(TicketStatus source) {
+        assertFalse(ticketAt(source).canReply());
     }
 
     @ParameterizedTest

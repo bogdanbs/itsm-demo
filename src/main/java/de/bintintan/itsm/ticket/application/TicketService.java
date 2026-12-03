@@ -75,6 +75,16 @@ public class TicketService {
         ticket.resolve(Instant.now());
     }
 
+    public void requestInput(UUID id) {
+        Ticket ticket = findById(id).orElseThrow(() -> new TicketNotFoundException(id));
+        ticket.requestUserInput(Instant.now());
+    }
+
+    public void reply(UUID id) {
+        Ticket ticket = findById(id).orElseThrow(() -> new TicketNotFoundException(id));
+        ticket.onUserReply(Instant.now());
+    }
+
     @Nonnull
     public Ticket update(@Nonnull UUID id, int expectedVersion, UpdateTicketCommand ticketCommand)
             throws TicketVersionConflictException {
