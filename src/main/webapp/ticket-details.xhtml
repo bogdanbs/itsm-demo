@@ -1,0 +1,127 @@
+<ui:composition template="/WEB-INF/templates/layout.xhtml"
+                xmlns="http://www.w3.org/1999/xhtml"
+                xmlns:h="jakarta.faces.html"
+                xmlns:f="jakarta.faces.core"
+                xmlns:ui="jakarta.faces.facelets"
+                xmlns:p="http://primefaces.org/ui">
+
+    <!-- Injects into <ui:insert name="metadata" /> -->
+    <ui:define name="metadata">
+        <f:metadata>
+            <f:viewParam name="id" value="#{ticketDetailController.id}" converter="ticketUuid"
+                         required="#{not facesContext.postback}"/>
+            <f:viewAction action="#{ticketDetailController.load}" onPostback="false"/>
+        </f:metadata>
+    </ui:define>
+
+    <ui:define name="title">Ticket detail</ui:define>
+
+    <ui:define name="head">
+        <style>
+            .status-actions {
+                display: flex;
+                align-items: center;
+                gap: 2px;
+                width: 100%;
+            }
+        </style>
+    </ui:define>
+
+    <ui:define name="content">
+        <h:form id="ticketDetailForm">
+            <p:growl id="messages" globalOnly="true" showDetail="true"/>
+
+            <p:panel header="Ticket detail">
+                <h:panelGrid columns="2" cellpadding="6">
+                    <h:outputText value="Title:"/>
+                    <h:outputText value="#{ticketDetailController.ticketDto.title()}"/>
+
+                    <h:outputText value="Description:"/>
+                    <h:outputText value="#{ticketDetailController.ticketDto.description()}"/>
+
+                    <h:outputText value="Status:"/>
+                    <h:outputText value="#{ticketDetailController.ticketDto.status()}"/>
+
+                    <h:outputText value="Priority:"/>
+                    <h:outputText value="#{ticketDetailController.ticketDto.priority()}"/>
+
+                    <h:outputText value="Due at:"/>
+                    <h:outputText value="#{ticketDetailController.dueAtLocal}">
+                        <f:convertDateTime type="localDateTime" pattern="dd.MM.yyyy HH:mm"/>
+                    </h:outputText>
+                </h:panelGrid>
+            </p:panel>
+
+            <div class="status-actions">
+                <p:commandButton type="button" value="Start"
+                                 onclick="PF('startDialog').show()"
+                                 process="@this assigneeId"
+                                 update="@form"
+                                 style="margin-left: auto"
+                                 icon="pi pi-save"
+                                 disabled="#{ticketDetailController.canStartDisabled}"
+                                 id="startButton"/>
+                <p:commandButton value="Pause"
+                                 action="#{ticketDetailController.setOnHold}"
+                                 process="@this"
+                                 update="@form"
+                                 style="margin-left: auto"
+                                 icon="pi pi-save"
+                                 disabled="#{ticketDetailController.canHoldDisabled}"/>
+                <p:commandButton value="Continue"
+                                 action="#{ticketDetailController.resume}"
+                                 process="@this"
+                                 update="@form"
+                                 style="margin-left: auto"
+                                 icon="pi pi-save"
+                                 disabled="#{ticketDetailController.canResumeDisabled}"/>
+                <p:commandButton value="Resolve"
+                                 action="#{ticketDetailController.resolve}"
+                                 process="@this"
+                                 update="@form"
+                                 style="margin-left: auto"
+                                 icon="pi pi-save"
+                                 disabled="#{ticketDetailController.canResolveDisabled}"/>
+                <p:commandButton value="Close"
+                                 action="#{ticketDetailController.close}"
+                                 process="@this"
+                                 update="@form"
+                                 style="margin-left: auto"
+                                 icon="pi pi-save"
+                                 disabled="#{ticketDetailController.canCloseDisabled}"/>
+                <p:commandButton value="Reopen"
+                                 action="#{ticketDetailController.reopen}"
+                                 process="@this"
+                                 update="@form"
+                                 style="margin-left: auto"
+                                 icon="pi pi-save"
+                                 disabled="#{ticketDetailController.canReopenDisabled}"/>
+            </div>
+
+            <p:dialog header="Assign and start ticket"
+                      widgetVar="startDialog" modal="true">
+                <p:outputLabel for="assigneeId" value="Assignee UUID"/>
+                <p:inputText id="assigneeId"
+                             value="#{ticketDetailController.assigneeId}"
+                             converter="ticketUuid"
+                             required="true"
+                             requiredMessage="#{validationMessages['ticket.assignee.required']}"
+                             converterMessage="#{validationMessages['ticket.assignee.invalid']}">
+                    <p:ajax event="blur" process="@this"
+                            update="assigneeMessage startSubmit"/>
+                </p:inputText>
+                <p:message id="assigneeMessage" for="assigneeId"/>
+
+                <p:commandButton id="startSubmit"
+                                 value="Start"
+                                 action="#{ticketDetailController.start}"
+                                 process="@this assigneeId"
+                                 update="@form"
+                                 disabled="#{empty ticketDetailController.assigneeId}"
+                                 oncomplete="if (args.validationFailed) PF('startDialog').show();"/>
+            </p:dialog>
+        </h:form>
+    </ui:define>
+
+</ui:composition>
+

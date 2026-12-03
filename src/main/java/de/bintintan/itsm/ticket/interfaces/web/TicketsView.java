@@ -66,13 +66,14 @@ public class TicketsView implements Serializable {
 
                 for (FilterMeta meta : filterBy.values()) {
                     Object filterValue = meta.getFilterValue();
-                    if (filterValue == null || filterValue.toString().isBlank()) {
+                    String field = meta.getField();
+                    TicketSortField ticketSortField = columnMapper.get(field);
+                    if (ticketSortField == null || filterValue == null || filterValue.toString().isBlank()) {
                         continue;
                     }
-                    String field = meta.getField();
                     String strFilterValue = filterValue.toString();
                     // TODO advanced search mode: begins with / contains
-                    switch (columnMapper.get(field)) {
+                    switch (ticketSortField) {
                         case STATUS -> status = TicketStatus.valueOf(strFilterValue.toUpperCase());
                         case CREATED_AT -> createdAt = getDateRange(meta);
                         case PRIORITY -> priority = TicketPriority.valueOf(strFilterValue.toUpperCase());
