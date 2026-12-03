@@ -9,6 +9,7 @@ import org.apache.commons.lang3.StringUtils;
 
 import java.time.Instant;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 
 @Entity
@@ -73,103 +74,135 @@ public class Ticket {
     }
 
     public void startProgress(Instant now) {
-        if (this.status != TicketStatus.OPEN) {
-            throw new TicketProcessingException("Ticket is not currently OPEN.");
+        if (!canStart()) {
+            throw new TicketProcessingException("Cannot start ticket. Status " + status + ", assigneeId=" + assigneeId);
         }
-        validateTransition(TicketStatus.IN_PROGRESS);
         transitionTo(TicketStatus.IN_PROGRESS, now);
     }
 
     public void assignTo(UUID assigneeId) {
-        if (this.status == TicketStatus.RESOLVED || this.status == TicketStatus.CLOSED) {
+        if (status == TicketStatus.RESOLVED || status == TicketStatus.CLOSED) {
             throw new TicketProcessingException("Ticket can no longer be assigned to. Status " + this.status);
         }
-        this.assigneeId = Objects.requireNonNull(assigneeId, "assigneeId must not be null");
+        if (assigneeId == null) {
+            throw new TicketProcessingException("AssigneeId must not be null");
+        }
+        this.assigneeId = assigneeId;
     }
 
     public void requestUserInput(Instant now) {
-        validateTransition(TicketStatus.PENDING_USER);
+        if (!this.status.canTransitionTo(TicketStatus.PENDING_USER)) {
+            throw new InvalidStatusTransitionException(this.status, TicketStatus.PENDING_USER);
+        }
         transitionTo(TicketStatus.PENDING_USER, now);
-        this.pendingUserSince = now;
+        pendingUserSince = now;
     }
 
     public void onUserReply(Instant now) {
-        if (this.status == TicketStatus.PENDING_USER) {
-            TicketStatus next = (this.assigneeId != null) ? TicketStatus.IN_PROGRESS : TicketStatus.OPEN;
-            if (this.status.canTransitionTo(next)) {
+        if (status == TicketStatus.PENDING_USER) {
+            TicketStatus next = (assigneeId != null) ? TicketStatus.IN_PROGRESS : TicketStatus.OPEN;
+            if (status.canTransitionTo(next)) {
                 transitionTo(next, now);
             } else {
-                throw new InvalidStatusTransitionException(this.status, next);
+                throw new InvalidStatusTransitionException(status, next);
             }
         }
     }
 
     public void putOnHold(Instant now) {
-        validateTransition(TicketStatus.ON_HOLD);
+        if (!canHold()) {
+            throw new InvalidStatusTransitionException("Transition to status ON_HOLD not allowed. Status " + status);
+        }
         transitionTo(TicketStatus.ON_HOLD, now);
     }
 
     public void resumeFromHold(Instant now) {
-        if (this.status != TicketStatus.ON_HOLD) {
-            throw new TicketProcessingException("Ticket is not currently ON_HOLD.");
-        }
-        TicketStatus nextStatus = TicketStatus.IN_PROGRESS;
-        if (this.assigneeId == null) {
-            nextStatus = TicketStatus.OPEN;
-        }
-        validateTransition(nextStatus);
-        transitionTo(nextStatus, now);
+        TicketStatus target = resumeTarget().orElseThrow(
+                () -> new TicketProcessingException("Resuming from status ON_HOLD not allowed. Status " + status));
+        transitionTo(target, now);
     }
 
     public void resolve(Instant now) {
-        validateTransition(TicketStatus.RESOLVED);
+        if (!canResolve()) {
+            throw new InvalidStatusTransitionException("Transition to status RESOLVED not allowed. Status " + status);
+        }
         transitionTo(TicketStatus.RESOLVED, now);
-        this.resolvedAt = now;
+        resolvedAt = now;
     }
 
     public void close(Instant now) {
-        validateTransition(TicketStatus.CLOSED);
+        if (!canClose()) {
+            throw new InvalidStatusTransitionException("Transition to status CLOSED not allowed. Status " + status);
+        }
         transitionTo(TicketStatus.CLOSED, now);
-        this.closedAt = now;
+        closedAt = now;
     }
 
     public void reopen(Instant now) {
-        switch (this.status) {
-            case TicketStatus.RESOLVED -> {
-                validateTransition(TicketStatus.IN_PROGRESS);
-                transitionTo(TicketStatus.IN_PROGRESS, now);
-            }
-            case TicketStatus.CLOSED -> {
-                validateTransition(TicketStatus.OPEN);
-                transitionTo(TicketStatus.OPEN, now);
-            }
-            default -> throw new TicketProcessingException(
-                    "Only RESOLVED or CLOSED tickets can be reopened. Status " + this.status);
-        }
+        TicketStatus target = reopenTarget().orElseThrow(() -> new TicketProcessingException(
+                "Only RESOLVED or CLOSED tickets can be reopened. Status " + status));
+        transitionTo(target, now);
     }
 
-    private void validateTransition(TicketStatus target) {
-        if (!this.status.canTransitionTo(target)) {
-            throw new InvalidStatusTransitionException(this.status, target);
+    public boolean canStart() {
+        return status == TicketStatus.OPEN && assigneeId != null && isTransitionAllowed(TicketStatus.IN_PROGRESS);
+    }
+
+    public boolean canReopen() {
+        return reopenTarget().filter(this::isTransitionAllowed).isPresent();
+    }
+
+    public boolean canHold() {
+        return isTransitionAllowed(TicketStatus.ON_HOLD);
+    }
+
+    public boolean canResume() {
+        return resumeTarget().filter(this::isTransitionAllowed).isPresent();
+    }
+
+    public boolean canResolve() {
+        return isTransitionAllowed(TicketStatus.RESOLVED);
+    }
+
+    public boolean canClose() {
+        return isTransitionAllowed(TicketStatus.CLOSED);
+    }
+
+    private Optional<TicketStatus> reopenTarget() {
+        return switch (status) {
+            case RESOLVED -> Optional.of(assigneeId != null ? TicketStatus.IN_PROGRESS : TicketStatus.OPEN);
+            case CLOSED -> Optional.of(TicketStatus.OPEN);
+            default -> Optional.empty();
+        };
+    }
+
+    private Optional<TicketStatus> resumeTarget() {
+        if (status != TicketStatus.ON_HOLD) {
+            return Optional.empty();
         }
+        return assigneeId != null ? Optional.of(TicketStatus.IN_PROGRESS) : Optional.of(TicketStatus.OPEN);
+    }
+
+    private boolean isTransitionAllowed(TicketStatus target) {
+        return status.canTransitionTo(target) && (target != TicketStatus.IN_PROGRESS || assigneeId != null);
     }
 
     private void transitionTo(TicketStatus target, Instant now) {
         Objects.requireNonNull(now, "now must not be null");
-        if (target == TicketStatus.IN_PROGRESS && this.assigneeId == null) {
+        if (target == TicketStatus.IN_PROGRESS && assigneeId == null) {
             throw new TicketProcessingException("Ticket must be assigned before work can start.");
         }
 
-        this.status = target;
+        status = target;
 
         if (target != TicketStatus.PENDING_USER) {
-            this.pendingUserSince = null;
+            pendingUserSince = null;
         }
         if (target != TicketStatus.RESOLVED && target != TicketStatus.CLOSED) {
-            this.resolvedAt = null;
+            resolvedAt = null;
         }
         if (target != TicketStatus.CLOSED) {
-            this.closedAt = null;
+            closedAt = null;
         }
     }
 
@@ -231,9 +264,7 @@ public class Ticket {
         return version;
     }
 
-    public void updateData(@Nullable String title,
-                           @Nullable String description,
-                           @Nullable TicketPriority priority,
+    public void updateData(@Nullable String title, @Nullable String description, @Nullable TicketPriority priority,
                            @Nullable Instant dueAt) {
         if (this.status == TicketStatus.CLOSED) {
             throw new TicketProcessingException("Ticket is closed and can no longer be updated.");

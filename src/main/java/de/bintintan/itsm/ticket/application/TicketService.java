@@ -60,6 +60,21 @@ public class TicketService {
         ticket.putOnHold(Instant.now());
     }
 
+    public void resumeFromHold(UUID id) {
+        Ticket ticket = findById(id).orElseThrow(() -> new TicketNotFoundException(id));
+        ticket.resumeFromHold(Instant.now());
+    }
+
+    public void reopen(UUID id) {
+        Ticket ticket = findById(id).orElseThrow(() -> new TicketNotFoundException(id));
+        ticket.reopen(Instant.now());
+    }
+
+    public void resolve(UUID id) {
+        Ticket ticket = findById(id).orElseThrow(() -> new TicketNotFoundException(id));
+        ticket.resolve(Instant.now());
+    }
+
     @Nonnull
     public Ticket update(@Nonnull UUID id, int expectedVersion, UpdateTicketCommand ticketCommand)
             throws TicketVersionConflictException {

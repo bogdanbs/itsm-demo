@@ -12,8 +12,8 @@ public enum TicketStatus {
             case IN_PROGRESS -> EnumSet.of(PENDING_USER, ON_HOLD, RESOLVED, CLOSED);
             case PENDING_USER -> EnumSet.of(OPEN, IN_PROGRESS, ON_HOLD, RESOLVED, CLOSED);
             case ON_HOLD -> EnumSet.of(IN_PROGRESS, PENDING_USER, CLOSED, OPEN);
-            case RESOLVED -> EnumSet.of(IN_PROGRESS, CLOSED); // Reopen or confirm closure
-            case CLOSED -> EnumSet.of(OPEN); // Reopen closed ticket
+            case RESOLVED -> EnumSet.of(IN_PROGRESS, CLOSED, OPEN);
+            case CLOSED -> EnumSet.of(OPEN);
         };
     }
 
