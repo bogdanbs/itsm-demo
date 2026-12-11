@@ -13,6 +13,23 @@ spec:
       labels:
         app: itsm-demo
     spec:
+      hostAliases:
+        - ip: "192.168.49.2"
+          hostnames:
+            - keycloak.itsm.test
+      initContainers:
+        - name: wait-postgres
+          image: busybox:1.36
+          command:
+            - /bin/sh
+            - -c
+            - "until nc -z postgres 5432; do echo waiting for postgres; sleep 2; done"
+        - name: wait-keycloak
+          image: busybox:1.36
+          command:
+            - /bin/sh
+            - -c
+            - "until nc -z keycloak 8080; do echo waiting for keycloak; sleep 2; done"
       containers:
         - name: wildfly
           image: itsm-demo:0.1.0
@@ -20,6 +37,8 @@ spec:
           ports:
             - name: http
               containerPort: 8080
+            - name: debug
+              containerPort: 8787
           env:
             - name: FLYWAY_ENABLED
               value: "true"
@@ -27,6 +46,19 @@ spec:
               value: postgres       # Name des Kubernetes-Service
             - name: DB_PORT
               value: "5432"
+            - name: JWT_JWK_SET_URI
+              value: http://keycloak:8080/realms/itsm/protocol/openid-connect/certs
+            - name: OIDC_PROVIDER_URL
+              value: http://keycloak.itsm.test/realms/itsm
+            - name: OIDC_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: itsm-oidc
+                  key: client-secret
+            - name: DEBUG
+              value: "true"
+            - name: DEBUG_PORT
+              value: "*:8787"
           envFrom:
             - secretRef:
                 name: itsm-db       # DB_NAME, DB_USER, DB_PASSWORD
@@ -34,10 +66,12 @@ spec:
             httpGet: { path: /itsm-demo/api/health/ready, port: http }
             initialDelaySeconds: 15
             periodSeconds: 5
+            timeoutSeconds: 5
           livenessProbe:
             httpGet: { path: /itsm-demo/api/health/live, port: http }
             initialDelaySeconds: 60
             periodSeconds: 10
+            timeoutSeconds: 5
             failureThreshold: 3
           resources:
             requests: { memory: "512Mi", cpu: "250m" }

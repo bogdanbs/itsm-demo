@@ -1,0 +1,48 @@
+{
+  "realm": "itsm",
+  "enabled": true,
+  "roles": {
+    "realm": [
+      { "name": "ITSM_READ" },
+      { "name": "ITSM_WRITE" },
+      { "name": "ITSM_ADMIN" }
+    ]
+  },
+  "clients": [
+    {
+      "clientId": "itsm-cli",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": true,
+      "directAccessGrantsEnabled": true,
+      "standardFlowEnabled": false,
+      "defaultClientScopes": ["roles", "profile"]
+    },
+    {
+      "client-id": "itsm-web",
+      "provider-url": "${env.OIDC_PROVIDER_URL}",
+      "ssl-required": "external",
+      "principal-attribute": "preferred_username",
+      "use-resource-role-mappings": false,
+      "credentials": {
+        "secret": "${env.OIDC_CLIENT_SECRET}"
+      },
+      "defaultClientScopes": ["roles", "profile"]
+    }
+  ],
+  "users": [
+    {
+      "username": "demo",
+      "enabled": true,
+      "emailVerified": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "itsm-demo",
+          "temporary": false
+        }
+      ],
+      "realmRoles": ["ITSM_READ", "ITSM_WRITE"]
+    }
+  ]
+}

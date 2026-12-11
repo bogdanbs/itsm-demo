@@ -44,10 +44,87 @@ kubectl apply -f k8s/
 kubectl get pods -n itsm -w
 
 # 6. Zugriff von Windows aus
+# 6.a. über port-fowrard
 kubectl port-forward -n itsm svc/itsm-demo 8080:8080
+# 6.b. über tunnel
+# - ingress controller wird als LoadBalancer Service definiert
+#    ausführen im selben Terminal wo minikube läuft:
+minikube kubectl -- patch svc -n ingress-nginx ingress-nginx-controller --type merge -p '{\"spec\":{\"type\":\"LoadBalancer\"}}'
+#    oder mit kubectl und explizitem Kontext
+kubectl --context minikube patch svc -n ingress-nginx ingress-nginx-controller --type merge -p '{\"spec\":{\"type\":\"LoadBalancer\"}}'
+# - Tunnel starten (admin Terminal) -> Ports 80/443 werden gebunden
+minikube tunnel
+# - Setup Prüfen
+kubectl get svc -n ingress-nginx ingress-nginx-controller
+
 ```
 
 Dann im Browser: http://localhost:8080/itsm-demo/
+
+### Keycloak und Ingress in Minikube einrichten
+
+Die Browser-URLs für Anwendung und Keycloak werden über den Minikube-Ingress bereitgestellt:
+
+- Anwendung: `http://itsm.itsm.test/itsm-demo/`
+- Keycloak: `http://keycloak.itsm.test/realms/itsm`
+
+Zuerst den Ingress-Addon aktivieren und die Ingress-IP des Minikube-Clusters ermitteln:
+
+```powershell
+minikube addons enable ingress
+minikube ip
+```
+
+Tragen Sie in der Windows-Hosts-Datei
+`C:\Windows\System32\drivers\etc\hosts` für die ermittelte Minikube-IP beide Namen ein,
+z. B. wenn `minikube ip` `192.168.49.2` ergibt:
+
+```text
+192.168.49.2  itsm.itsm.test
+192.168.49.2  keycloak.itsm.test
+```
+
+Das Eintragen der Hosts-Datei erfordert eine Administrator-PowerShell.
+Bei einer Änderung der Minikube-IP müssen sowohl die Hosts-Datei als auch die
+`hostAliases`-Einträge in `k8s/20-app.yaml` aktualisiert werden. Der Standardwert
+ist derzeit `192.168.49.2`.
+
+`k8s/40-ingress.yaml` routet beide Hostnamen zu den Kubernetes-Services:
+
+- `itsm.itsm.test` -> `itsm-demo:8080`
+- `keycloak.itsm.test` -> `keycloak:8080`
+
+Der Hostname `keycloak.itsm.test` ist in `k8s/30-keycloak.yaml` außerdem als
+öffentlicher Keycloak-Hostname (`--hostname`) konfiguriert. Der Browser verwendet
+dieses `issuer` und diese Adresse für den OIDC-Login.
+
+WildFly verwendet für die interne Kommunikation mit Keycloak
+`http://keycloak:8080/realms/itsm/protocol/openid-connect/certs` (`JWT_JWK_SET_URI`)
+und für die öffentliche OIDC-Konfiguration
+`http://keycloak.itsm.test/realms/itsm` (`OIDC_PROVIDER_URL`). Dadurch ist
+Keycloak innerhalb des Clusters über den Kubernetes-Service erreichbar und bleibt
+für den Browser über den Ingress öffentlich unter dem gleichen Hostnamen aufrufbar.
+Diese beiden Adressen müssen zusammenpassen: `issuer`-Name und Realm müssen dieselben
+sein wie in der Keycloak-Realm-Importdatei.
+
+Nach dem Einrichten von Ingress und Hosts deployen beziehungsweise neu starten:
+
+```powershell
+kubectl apply -f k8s/
+kubectl rollout restart deployment/itsm-demo -n itsm
+kubectl rollout restart deployment/keycloak -n itsm
+```
+
+Prüfen Sie den Zugriff anschließend in einer normalen PowerShell:
+
+```powershell
+curl.exe -I http://itsm.itsm.test/itsm-demo/
+curl.exe -I http://keycloak.itsm.test/realms/itsm
+```
+
+Die OIDC-Client-Weiterleitungsadresse muss zur Anwendung passen:
+`http://itsm.itsm.test/itsm-demo/*` ist in `k8s/30-keycloak.yaml` als
+`redirectUris` für `itsm-web` eingetragen.
 
 ## Neue Version deployen
 
