@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html xmlns="http://www.w3.org/1999/xhtml"
       xmlns:h="jakarta.faces.html"
-      xmlns:p="primefaces">
+      xmlns:p="http://primefaces.org/ui">
 
 <h:head>
     <title>Session expired</title>
@@ -27,11 +27,20 @@
             </h:panelGroup>
 
             <div style="text-align: right">
-                <p:button value="Login"
-                          outcome="/login.xhtml"
-                          icon="pi pi-sign-in"/>
+                <p:commandButton value="Login"
+                                 type="button"
+                                 onclick="navigateDynamically()"
+                                 icon="pi pi-sign-in"/>
             </div>
         </p:dialog>
     </h:form>
+    <script type="text/javascript">
+        function navigateDynamically() {
+            const ctx = '#{request.contextPath}';
+            const id = sessionStorage.getItem('pendingTicketId');
+            sessionStorage.removeItem('pendingTicketId');
+            location.replace(ctx + (id ? '/ticket-details.xhtml?id=' + encodeURIComponent(id) : '/tickets.xhtml'));
+        }
+    </script>
 </h:body>
 </html>
