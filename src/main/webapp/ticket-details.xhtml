@@ -3,11 +3,13 @@
                 xmlns:h="jakarta.faces.html"
                 xmlns:f="jakarta.faces.core"
                 xmlns:ui="jakarta.faces.facelets"
-                xmlns:p="http://primefaces.org/ui">
+                xmlns:p="http://primefaces.org/ui"
+                xmlns:pt="jakarta.faces.passthrough">
 
     <!-- Injects into <ui:insert name="metadata" /> -->
     <ui:define name="metadata">
         <f:metadata>
+            <f:importConstants type="jakarta.websocket.CloseReason$CloseCodes" var="WsCloseCodes"/>
             <f:viewParam name="id" value="#{ticketDetailController.id}" converter="ticketUuid"
                          required="#{not facesContext.postback}"/>
             <f:viewAction action="#{ticketDetailController.load}" onPostback="false"/>
@@ -24,14 +26,151 @@
                 gap: 2px;
                 width: 100%;
             }
+
+            .update-ticket-fields {
+                display: grid;
+                grid-template-columns: max-content minmax(0, 1fr);
+                align-items: center;
+                column-gap: 1rem;
+                row-gap: .75rem;
+            }
+
+            .update-ticket-fields > label {
+                text-align: right;
+            }
+
+            .update-ticket-actions {
+                display: flex;
+                justify-content: flex-end;
+                margin-top: 1.25rem;
+            }
+
+            .field-control {
+                display: flex;
+                flex-direction: column;
+                gap: .25rem;
+                min-width: 0;
+            }
+
+            .field-control .field {
+                width: 100%;
+                box-sizing: border-box;
+            }
+
+            @media (max-width: 480px) {
+                .update-ticket-fields {
+                    grid-template-columns: 1fr;
+                }
+
+                .update-ticket-fields > label {
+                    text-align: left;
+                }
+            }
         </style>
+        <script>
+            function getTicketMeta() {
+                const banner = document.getElementById("ticketDetailForm:editBanner");
+                if (!banner) return null;
+                return {
+                    ticketId: banner.dataset.ticketId,
+                    editId: banner.dataset.editId,
+                    currentUser: banner.dataset.currentUser,
+                    contextPath: banner.dataset.contextPath
+                };
+            }
+
+            $(document).on('pfAjaxError', function (e, xhr) {
+                const meta = getTicketMeta();
+                if (xhr &amp;&amp; xhr.status === 401 &amp;&amp; meta &amp;&amp; meta.ticketId) {
+                    sessionStorage.setItem('pendingTicketId', meta.ticketId);
+                }
+            });
+
+            const socketReloadKey = 'ticketEditSocketReloadAttempted';
+
+            window.handleSocketOpen = function () {
+                sessionStorage.removeItem(socketReloadKey);
+            };
+
+            window.handleSocketClose = function (code,  channel, event) {
+                const reason = event &amp;&amp; event.reason;
+                const sessionExpired =
+                    (Number(code) === 1000 &amp;&amp; reason === 'Expired') ||   // Mojarra
+                    (Number(code) === 1008 &amp;&amp; reason !== 'Unknown channel'); // Undertow: HTTP session destroyed
+
+                if (sessionExpired) {
+                    window.itsmSessionExpired = true;
+                    const meta = getTicketMeta();
+                    if (meta &amp;&amp; meta.ticketId) sessionStorage.setItem('pendingTicketId', meta.ticketId);
+                    window.location.replace('#{request.contextPath}/session-expired.xhtml');
+                    return;
+                }
+
+                const banner = document.getElementById('ticketDetailForm:editBanner');
+                if (!banner) return;
+
+                const violatedPolicyCode = Number(banner.dataset.violatedPolicyCode);
+                if (Number(code) !== violatedPolicyCode) {   // only reached for 1008 "Unknown channel"
+                    return;
+                }
+
+                if (sessionStorage.getItem(socketReloadKey) === '1') {
+                    console.warn('Ticket websocket is still unavailable after recovery reload.');
+                    return;
+                }
+
+                if (banner?.dataset.ticketId) {
+                    sessionStorage.setItem('pendingTicketId', banner.dataset.ticketId);
+                }
+
+                sessionStorage.setItem(socketReloadKey, '1');
+                window.location.reload();
+            }
+
+            window.handleEditUpdate = function (message) {
+                if (message.type === 'PING') return;
+                const meta = getTicketMeta();
+                if (!meta || message.ticketId !== meta.ticketId) {
+                    return;
+                }
+
+                if (message.type === 'EDIT_CHANGED') {
+                    if (typeof window.refreshBanner === 'function') {
+                        window.refreshBanner();
+                    }
+                } else if (message.type === 'TICKET_SAVED' &amp;&amp; message.userName !== meta.currentUser) {
+                    if (typeof window.notifyRemoteSave === 'function') {
+                        window.notifyRemoteSave([{name: 'savedBy', value: message.userName}]);
+                    }
+
+                    const alertBox = document.getElementById('staleDataAlert');
+                    const detailSpan = document.getElementById('staleDataDetail');
+                    detailSpan.textContent = " " + message.userName + " just saved changes to this ticket. Reload to avoid overwriting their work.";
+                    alertBox.style.display = 'block';
+                }
+            }
+        </script>
     </ui:define>
 
     <ui:define name="content">
+        <p:idleMonitor timeout="#{(session.maxInactiveInterval - 30) * 1000}"
+                       onidle="console.log('idle', new Date()); PF('poll').stop();"
+                       onactive="heartbeatEdit(); PF('poll').start();"/>
         <h:form id="ticketDetailForm">
             <p:growl id="messages" globalOnly="true" showDetail="true"/>
 
             <p:panel header="Ticket detail">
+                <div style="display: flex; align-items: center; justify-content: space-between;">
+                    <span>Ticket detail</span>
+                    <p:commandButton value="Edit"
+                                     process="@this"
+                                     action="#{ticketDetailController.load}"
+                                     update=":editTicketForm"
+                                     oncomplete="PF('editTicketDialog').show()"
+                                     icon="pi pi-pencil">
+                        <p:resetInput target=":editTicketForm"/>
+                    </p:commandButton>
+                </div>
                 <h:panelGrid columns="2" cellpadding="6">
                     <h:outputText value="Title:"/>
                     <h:outputText value="#{ticketDetailController.ticketDto.title()}"/>
@@ -134,7 +273,160 @@
                                  disabled="#{empty ticketDetailController.assigneeId}"
                                  oncomplete="if (args.validationFailed) PF('startDialog').show();"/>
             </p:dialog>
+
+            <p:outputPanel id="editBanner"
+                           pt:data-ticket-id="#{ticketDetailController.id}"
+                           pt:data-edit-id="#{ticketDetailController.editId}"
+                           pt:data-current-user="#{ticketDetailController.currentUsername}"
+                           pt:data-context-path="#{request.contextPath}"
+                           pt:data-violated-policy-code="#{WsCloseCodes.VIOLATED_POLICY.code}">
+                <p:staticMessage severity="warn" summary="Conflict Edit Alert"
+                                 detail="#{ticketDetailController.conflictWarning}"
+                                 rendered="#{not empty ticketDetailController.conflictWarning}"/>
+            </p:outputPanel>
+            <div id="staleDataAlert" style="display: none; margin-bottom: 1rem;"
+                 class="ui-messages-error ui-corner-all">
+                <span class="ui-messages-error-icon"/>
+                <span class="ui-messages-error-summary">Ticket Updated!</span>
+                <span class="ui-messages-error-detail" id="staleDataDetail"/>
+                <p:commandButton value="Reload Latest Data"
+                                 icon="pi pi-refresh"
+                                 action="#{ticketEditBean.reloadTicket}"
+                                 update="@form"
+                                 process="@this"
+                                 oncomplete="document.getElementById('staleDataAlert').style.display='none';"
+                                 styleClass="ui-button-danger ui-button-sm"
+                                 style="margin-left: 1rem;"/>
+            </div>
+
+            <f:websocket channel="ticketEditChannel" onopen="handleSocketOpen" onmessage="handleEditUpdate"
+                         onclose="handleSocketClose" user="#{request.remoteUser}" onerror="handleSocketError"/>
+
+            <p:remoteCommand name="refreshBanner" update="editBanner" process="@this"/>
+            <p:remoteCommand name="notifyRemoteSave" actionListener="#{ticketDetailController.onRemoteSaveNotification}"
+                             update="messages" process="@this"/>
+            <p:remoteCommand name="registerEdit"
+                             actionListener="#{ticketDetailController.registerCurrentView}"
+                             process="@this editId" update="editBanner"/>
+            <p:remoteCommand name="heartbeatEdit" actionListener="#{ticketDetailController.heartbeatEdit}"
+                             process="@this" update="@none"/>
+            <p:poll widgetVar="poll"
+                    interval="30" listener="#{ticketDetailController.heartbeatEdit}"
+                    process="@this" update="@none"/>
+
+            <h:inputHidden id="editId" value="#{ticketDetailController.editId}"
+                           converter="ticketUuid"/>
+
+            <script>
+                function initializeEdit() {
+                    const input = document.getElementById('ticketDetailForm:editId');
+                    const banner = document.getElementById('ticketDetailForm:editBanner');
+                    if (!input || !banner) return;
+
+                    banner.dataset.editId = input.value;
+                    if (typeof window.registerEdit === 'function') {
+                        window.registerEdit();
+                    }
+                }
+
+                window.addEventListener('pagehide', function () {
+                    if (window.itsmSessionExpired) return;   // session is gone, the server already cleaned up
+                    const meta = getTicketMeta();
+                    if (meta &amp;&amp; meta.ticketId &amp;&amp; meta.editId) {
+                        const url = meta.contextPath + '/api/conflict/leave/'
+                            + encodeURIComponent(meta.ticketId) + '/'
+                            + encodeURIComponent(meta.editId);
+                        const queued = navigator.sendBeacon(url, new Blob([], {type: 'text/plain'}));
+                        if (!queued) {
+                            fetch(url, {method: 'POST', credentials: 'same-origin', keepalive: true})
+                                .catch(error => console.warn("Could not send ticket edit cleanup.", error));
+                        }
+                    }
+                });
+
+                window.addEventListener('pageshow', function (pageshowEvent) {
+                    if (pageshowEvent.persisted &amp;&amp; typeof window.heartbeatEdit === 'function') {
+                        window.heartbeatEdit();
+                    }
+                });
+
+                if (document.readyState === 'loading') {
+                    document.addEventListener('DOMContentLoaded', initializeEdit, {once: true});
+                } else {
+                    initializeEdit();
+                }
+
+                sessionStorage.removeItem('pendingTicketId');
+            </script>
         </h:form>
+        <p:dialog id="editTicketDialog"
+                  widgetVar="editTicketDialog"
+                  onHide="PF('editTicketDueAtPicker').hide()"
+                  header="Edit ticket"
+                  modal="true"
+                  appendTo="@(body)"
+                  resizable="false"
+                  width="700" responsive="true">
+            <h:form id="editTicketForm">
+                <p:messages id="editGlobalMessages"
+                            globalOnly="true"
+                            showDetail="true"
+                            closable="true"/>
+                <div class="edit-ticket-fields">
+                    <p:outputLabel for="title" value="Title"/>
+                    <div class="field-control">
+                        <p:inputText id="title" styleClass="field"
+                                     value="#{ticketDetailController.editTicketForm.title}"
+                                     required="true"
+                                     requiredMessage="#{validationMessages['ticket.title.required']}"/>
+                        <p:message for="title"/>
+                    </div>
+
+                    <p:outputLabel for="description" value="Description"/>
+                    <div class="field-control">
+                        <p:inputTextarea id="description" styleClass="field"
+                                         value="#{ticketDetailController.editTicketForm.description}"
+                                         autoResize="true"/>
+                        <p:message for="description"/>
+                    </div>
+
+                    <p:outputLabel for="priority" value="Priority"/>
+                    <div class="field-control">
+                        <p:selectOneMenu id="priority" styleClass="field"
+                                         value="#{ticketDetailController.editTicketForm.priority}"
+                                         required="true"
+                                         requiredMessage="#{validationMessages['ticket.priority.required']}">
+                            <f:selectItems value="#{ticketDetailController.editTicketForm.priorities}"/>
+                        </p:selectOneMenu>
+                        <p:message for="priority"/>
+                    </div>
+
+                    <p:outputLabel for="dueAt" value="Due at"/>
+                    <div class="field-control">
+                        <p:datePicker id="dueAt" styleClass="field"
+                                      value="#{ticketDetailController.editTicketForm.dueAtLocal}"
+                                      required="true"
+                                      requiredMessage="#{validationMessages['ticket.dueAt.required']}"
+                                      widgetVar="editTicketDueAtPicker"
+                                      showTime="true"
+                                      hideOnDateTimeSelect="false"
+                                      pattern="dd.MM.yyyy HH:mm"/>
+                        <p:message for="dueAt"/>
+                    </div>
+                </div>
+                <div class="edit-ticket-actions">
+                    <p:commandButton value="Save"
+                                     action="#{ticketDetailController.saveChanges}"
+                                     process="@form"
+                                     update=":ticketDetailForm :ticketForm:ticketsTable"
+                                     oncomplete="if(args.actionSucceeded === true  &amp;&amp; !args.validationFailed) PF('editTicketDialog').hide();"
+                                     icon="pi pi-save"/>
+                    <p:commandButton type="button" value="Cancel"
+                                     onclick="PF('editTicketDialog').hide()"
+                                     icon="pi pi-times"/>
+                </div>
+            </h:form>
+        </p:dialog>
     </ui:define>
 
 </ui:composition>

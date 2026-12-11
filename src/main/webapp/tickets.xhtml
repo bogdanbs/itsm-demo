@@ -84,7 +84,7 @@
                 </f:facet>
                 <p:column field="id" headerText="ID" sortBy="#{ticket.id}"
                           style="max-width: 200px; white-space: normal;">
-                    <p:link outcome="/ticket-details.xhtml" value="#{ticket.id}">
+                    <p:link outcome="/ticket-details.xhtml" value="#{ticket.id}" onclick="sessionStorage.setItem('pendingTicketId', '#{ticket.id}')">
                         <f:param name="id" value="#{ticket.id}"/>
                     </p:link>
                 </p:column>
