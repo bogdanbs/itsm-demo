@@ -69,7 +69,6 @@ public class TicketDetailController implements Serializable {
         if (editId == null) {
             editId = UUID.randomUUID();
         }
-        registerEdit(ticket.getId());
         return null;
     }
 
@@ -93,8 +92,7 @@ public class TicketDetailController implements Serializable {
     }
 
     public void setEditId(UUID editId) {
-        if (this.editId != null && !this.editId.equals(editId)
-                && registeredTicketId != null) {
+        if (this.editId != null && !this.editId.equals(editId) && registeredTicketId != null) {
             unregisterEdit();
         }
         this.editId = editId;
