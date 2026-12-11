@@ -14,6 +14,7 @@ import de.bintintan.itsm.ticket.domain.query.TicketQuery;
 import de.bintintan.itsm.ticket.interfaces.dto.TicketDTO;
 import de.bintintan.itsm.ticket.interfaces.mapper.TicketMapper;
 import jakarta.annotation.Nonnull;
+import jakarta.annotation.security.RolesAllowed;
 import jakarta.enterprise.context.RequestScoped;
 import jakarta.inject.Inject;
 import jakarta.json.Json;
@@ -48,6 +49,7 @@ public class TicketResource {
     private Providers providers;
 
     @POST
+    @RolesAllowed("ITSM_WRITE")
     public Response createTicket(@Valid CreateTicketRequest request, @Context UriInfo uriInfo) {
         Ticket ticket =
                 ticketService.create(request.title(), request.description(), request.priority(), request.dueAt(),
@@ -58,6 +60,7 @@ public class TicketResource {
     }
 
     @GET
+    @RolesAllowed("ITSM_READ")
     public PageResponse<TicketDTO> getTickets(@QueryParam("page") @DefaultValue("0") @Min(0) int page,
                                               @QueryParam("size") @DefaultValue("20") @Min(1) @Max(100) int size) {
         Page<Ticket> ticketPage = ticketService.findTickets(null, null, page, size);
@@ -67,6 +70,7 @@ public class TicketResource {
 
     @GET
     @Path("{id}")
+    @RolesAllowed("ITSM_READ")
     public Response getTicket(@PathParam("id") UUID id) {
         Ticket ticket = ticketService.findById(id).orElseThrow(() -> new TicketNotFoundException(id));
 
@@ -77,20 +81,25 @@ public class TicketResource {
 
     @POST
     @Path("{id}/start")
-    public Response startTicket(@PathParam("id") UUID id, @Valid StartTicketRequest request) {
-        ticketService.startTicket(id, request.assigneeId());
+    @RolesAllowed("ITSM_WRITE")
+    public Response startTicket(@PathParam("id") UUID id, @HeaderParam(HttpHeaders.IF_MATCH) EntityTag ifMatch, @Valid StartTicketRequest request)
+            throws TicketValidationException {
+        ticketService.startTicket(id, request.assigneeId(), extractVersionNumber(ifMatch.getValue(), id));
         return Response.ok().build();
     }
 
     @POST
     @Path("{id}/hold")
-    public Response holdTicket(@PathParam("id") UUID id) {
-        ticketService.putOnHold(id);
+    @RolesAllowed("ITSM_WRITE")
+    public Response holdTicket(@PathParam("id") UUID id, @HeaderParam(HttpHeaders.IF_MATCH) EntityTag ifMatch)
+            throws TicketValidationException {
+        ticketService.putOnHold(id, extractVersionNumber(ifMatch.getValue(), id));
         return Response.ok().build();
     }
 
     @GET
     @Path("search")
+    @RolesAllowed("ITSM_READ")
     public PageResponse<TicketDTO> searchTickets(@QueryParam("status") TicketStatus status,
                                                  @QueryParam("assigneeId") UUID assigneeId,
                                                  @QueryParam("page") @DefaultValue("0") @Min(0) int page,
@@ -102,6 +111,7 @@ public class TicketResource {
 
     @PATCH
     @Path("{id}/merge")
+    @RolesAllowed("ITSM_WRITE")
     @Consumes("application/merge-patch+json")
     public Response mergeTicket(@PathParam("id") UUID id, @HeaderParam(HttpHeaders.IF_MATCH) EntityTag ifMatch,
                                 JsonObject jsonObject)
@@ -133,6 +143,7 @@ public class TicketResource {
 
     @PUT
     @Path("{id}/update")
+    @RolesAllowed("ITSM_WRITE")
     public Response updateTicket(@PathParam("id") UUID id, @HeaderParam(HttpHeaders.IF_MATCH) EntityTag ifMatch,
                                  @Valid UpdateTicketRequest updateTicketRequest)
             throws TicketVersionConflictException, TicketValidationException {

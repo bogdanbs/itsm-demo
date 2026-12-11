@@ -23,7 +23,6 @@ public class TicketService {
     private TicketRepository ticketRepository;
 
     protected TicketService() {
-
     }
 
     @Inject
@@ -44,54 +43,55 @@ public class TicketService {
         return ticketRepository.findById(id);
     }
 
-    public void startTicket(UUID id, UUID assigneeId) {
-        Ticket ticket = findById(id).orElseThrow(() -> new TicketNotFoundException(id));
+    public void startTicket(UUID id, UUID assigneeId, int expectedVersion) {
+        Ticket ticket = findTicketAtVersion(id, expectedVersion);
         ticket.assignTo(assigneeId);
         ticket.startProgress(Instant.now());
     }
 
-    public void close(UUID id) {
-        Ticket ticket = findById(id).orElseThrow(() -> new TicketNotFoundException(id));
+    public void close(UUID id, int expectedVersion) {
+        Ticket ticket = findTicketAtVersion(id, expectedVersion);
         ticket.close(Instant.now());
     }
 
-    public void putOnHold(UUID id) {
-        Ticket ticket = findById(id).orElseThrow(() -> new TicketNotFoundException(id));
+    public void putOnHold(UUID id, int expectedVersion) {
+        Ticket ticket = findTicketAtVersion(id, expectedVersion);
         ticket.putOnHold(Instant.now());
     }
 
-    public void resumeFromHold(UUID id) {
-        Ticket ticket = findById(id).orElseThrow(() -> new TicketNotFoundException(id));
+    public void resumeFromHold(UUID id, int expectedVersion) {
+        Ticket ticket = findTicketAtVersion(id, expectedVersion);
         ticket.resumeFromHold(Instant.now());
     }
 
-    public void reopen(UUID id) {
-        Ticket ticket = findById(id).orElseThrow(() -> new TicketNotFoundException(id));
+    public void reopen(UUID id, int expectedVersion) {
+        Ticket ticket = findTicketAtVersion(id, expectedVersion);
         ticket.reopen(Instant.now());
     }
 
-    public void resolve(UUID id) {
-        Ticket ticket = findById(id).orElseThrow(() -> new TicketNotFoundException(id));
+    public void resolve(UUID id, int expectedVersion) {
+        Ticket ticket = findTicketAtVersion(id, expectedVersion);
         ticket.resolve(Instant.now());
     }
 
-    public void requestInput(UUID id) {
-        Ticket ticket = findById(id).orElseThrow(() -> new TicketNotFoundException(id));
+    public void requestInput(UUID id, int expectedVersion) {
+        Ticket ticket = findTicketAtVersion(id, expectedVersion);
         ticket.requestUserInput(Instant.now());
     }
 
-    public void reply(UUID id) {
-        Ticket ticket = findById(id).orElseThrow(() -> new TicketNotFoundException(id));
+    public void reply(UUID id, int expectedVersion) {
+        Ticket ticket = findTicketAtVersion(id, expectedVersion);
         ticket.onUserReply(Instant.now());
     }
 
     @Nonnull
     public Ticket update(@Nonnull UUID id, int expectedVersion, UpdateTicketCommand ticketCommand)
             throws TicketVersionConflictException {
-        Ticket ticket = ticketRepository.findById(id).orElseThrow(() -> new TicketNotFoundException(id));
-        ticket.verifyVersion(expectedVersion);
+        Ticket ticket = findTicketAtVersion(id, expectedVersion);
 
-        ticket.assignTo(ticketCommand.assigneeId());
+        if (ticketCommand.assigneeId() != null) {
+            ticket.assignTo(ticketCommand.assigneeId());
+        }
         ticket.updateData(ticketCommand.title(), ticketCommand.description(), ticketCommand.priority(),
                 ticketCommand.dueAt());
         return ticket;
@@ -112,5 +112,11 @@ public class TicketService {
         int totalPages = (int) Math.ceil((double) totalElements / size);
         List<Ticket> tickets = ticketRepository.search(ticketQuery, ticketSort, page, size);
         return new Page<>(tickets, page, size, totalElements, totalPages);
+    }
+
+    private Ticket findTicketAtVersion(UUID id, int expectedVersion) {
+        Ticket ticket = ticketRepository.findById(id).orElseThrow(() -> new TicketNotFoundException(id));
+        ticket.verifyVersion(expectedVersion);
+        return ticket;
     }
 }

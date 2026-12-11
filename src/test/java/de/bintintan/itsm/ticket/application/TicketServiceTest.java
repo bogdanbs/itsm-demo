@@ -45,7 +45,7 @@ class TicketServiceTest {
         Ticket ticket = new Ticket("Test ticket", null, TicketPriority.MEDIUM, Instant.now());
         when(ticketRepository.findById(id)).thenReturn(Optional.of(ticket));
 
-        new TicketService(ticketRepository).startTicket(id, assigneeId);
+        new TicketService(ticketRepository).startTicket(id, assigneeId, 0);
 
         assertEquals(TicketStatus.IN_PROGRESS, ticket.getStatus());
         assertEquals(assigneeId, ticket.getAssigneeId());
@@ -58,7 +58,7 @@ class TicketServiceTest {
         when(ticketRepository.findById(id)).thenReturn(Optional.empty());
 
         TicketNotFoundException exception =
-                assertThrows(TicketNotFoundException.class, () -> new TicketService(ticketRepository).close(id));
+                assertThrows(TicketNotFoundException.class, () -> new TicketService(ticketRepository).close(id, 0));
 
         assertEquals("Ticket not found: " + id, exception.getMessage());
     }
