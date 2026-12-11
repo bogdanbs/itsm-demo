@@ -51,7 +51,7 @@
 
     <!-- Set session timeout (in minutes) -->
     <session-config>
-        <session-timeout>3</session-timeout>
+        <session-timeout>10</session-timeout>
     </session-config>
 
     <!-- Security -->

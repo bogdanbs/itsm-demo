@@ -38,7 +38,6 @@
         function navigateDynamically() {
             const ctx = '#{request.contextPath}';
             const id = sessionStorage.getItem('pendingTicketId');
-            sessionStorage.removeItem('pendingTicketId');
             location.replace(ctx + (id ? '/ticket-details.xhtml?id=' + encodeURIComponent(id) : '/tickets.xhtml'));
         }
     </script>

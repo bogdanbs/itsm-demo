@@ -154,7 +154,7 @@
 
     <ui:define name="content">
         <p:idleMonitor timeout="#{(session.maxInactiveInterval - 30) * 1000}"
-                       onidle="console.log('idle', new Date()); PF('poll').stop();"
+                       onidle="PF('poll').stop();"
                        onactive="heartbeatEdit(); PF('poll').start();"/>
         <h:form id="ticketDetailForm">
             <p:growl id="messages" globalOnly="true" showDetail="true"/>
@@ -300,7 +300,7 @@
             </div>
 
             <f:websocket channel="ticketEditChannel" onopen="handleSocketOpen" onmessage="handleEditUpdate"
-                         onclose="handleSocketClose" user="#{request.remoteUser}" onerror="handleSocketError"/>
+                         onclose="handleSocketClose" user="#{request.remoteUser}"/>
 
             <p:remoteCommand name="refreshBanner" update="editBanner" process="@this"/>
             <p:remoteCommand name="notifyRemoteSave" actionListener="#{ticketDetailController.onRemoteSaveNotification}"
