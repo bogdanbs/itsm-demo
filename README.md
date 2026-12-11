@@ -76,18 +76,16 @@ minikube ip
 ```
 
 Tragen Sie in der Windows-Hosts-Datei
-`C:\Windows\System32\drivers\etc\hosts` für die ermittelte Minikube-IP beide Namen ein,
-z. B. wenn `minikube ip` `192.168.49.2` ergibt:
+`C:\Windows\System32\drivers\etc\hosts` auf 127.0.0.1 (minikube tunnel),
 
 ```text
-192.168.49.2  itsm.itsm.test
-192.168.49.2  keycloak.itsm.test
+127.0.0.1  itsm.itsm.test
+127.0.0.1  keycloak.itsm.test
 ```
 
 Das Eintragen der Hosts-Datei erfordert eine Administrator-PowerShell.
 Bei einer Änderung der Minikube-IP müssen sowohl die Hosts-Datei als auch die
-`hostAliases`-Einträge in `k8s/20-app.yaml` aktualisiert werden. Der Standardwert
-ist derzeit `192.168.49.2`.
+`hostAliases`-Einträge in `k8s/20-app.yaml` aktualisiert werden.
 
 `k8s/40-ingress.yaml` routet beide Hostnamen zu den Kubernetes-Services:
 
@@ -132,6 +130,10 @@ Die OIDC-Client-Weiterleitungsadresse muss zur Anwendung passen:
 mvn clean package
 minikube image build -t itsm-demo:0.1.0 .
 kubectl rollout restart deployment/itsm-demo -n itsm
+kubectl rollout status deployment/itsm-demo -n itsm --timeout=180s
+
+# Smoke test: OIDC returns 401 for Ajax, redirect for normal page requests
+mvn verify "-Ditsm.baseUrl=http://itsm.itsm.test/itsm-demo"
 ```
 
 ## Nützliche Befehle
