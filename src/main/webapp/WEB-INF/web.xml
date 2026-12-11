@@ -18,6 +18,11 @@
         <param-name>resteasy.patchfilter.disabled</param-name>
         <param-value>true</param-value>
     </context-param>
+    <context-param>
+        <param-name>resteasy.role.based.security</param-name>
+        <param-value>true</param-value>
+    </context-param>
+
     <servlet>
         <servlet-name>Faces Servlet</servlet-name>
         <servlet-class>jakarta.faces.webapp.FacesServlet</servlet-class>
@@ -38,16 +43,60 @@
         <param-value>65536</param-value>
     </context-param>
 
+    <!-- activate websockets -->
+    <context-param>
+        <param-name>jakarta.faces.ENABLE_WEBSOCKET_ENDPOINT</param-name>
+        <param-value>true</param-value>
+    </context-param>
+
     <!-- Set session timeout (in minutes) -->
     <session-config>
-        <session-timeout>15</session-timeout>
+        <session-timeout>3</session-timeout>
     </session-config>
 
-    <!-- Handle ViewExpiredException for both standard and Ajax requests -->
-    <error-page>
-        <exception-type>jakarta.faces.application.ViewExpiredException</exception-type>
-        <location>/session-expired.xhtml</location>
-    </error-page>
+    <!-- Security -->
+
+    <!-- Trigger OIDC authentication on REST endpoints -->
+    <security-constraint>
+        <web-resource-collection>
+            <web-resource-name>Protected API</web-resource-name>
+            <url-pattern>/api/tickets</url-pattern>
+            <url-pattern>/api/tickets/*</url-pattern>
+            <url-pattern>/api/conflict/*</url-pattern>
+            <url-pattern>/api/info</url-pattern>
+            <url-pattern>/jakarta.faces.push/*</url-pattern>
+        </web-resource-collection>
+        <auth-constraint>
+            <role-name>**</role-name>
+        </auth-constraint>
+    </security-constraint>
+    <!-- Trigger OIDC authentication for JSF -->
+    <security-constraint>
+        <web-resource-collection>
+            <web-resource-name>Ticket UI</web-resource-name>
+            <url-pattern>/tickets.xhtml</url-pattern>
+            <url-pattern>/ticket-details.xhtml</url-pattern>
+        </web-resource-collection>
+        <auth-constraint>
+            <role-name>ITSM_READ</role-name>
+        </auth-constraint>
+    </security-constraint>
+
+    <login-config>
+        <auth-method>OIDC</auth-method>
+    </login-config>
+
+    <!-- Roles -->
+    <security-role>
+        <role-name>ITSM_READ</role-name>
+    </security-role>
+    <security-role>
+        <role-name>ITSM_WRITE</role-name>
+    </security-role>
+    <security-role>
+        <role-name>ITSM_ADMIN</role-name>
+    </security-role>
+
     <error-page>
         <exception-type>java.lang.Throwable</exception-type>
         <location>/error.xhtml</location>

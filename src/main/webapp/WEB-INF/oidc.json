@@ -1,0 +1,12 @@
+{
+  "client-id": "itsm-web",
+  "provider-url": "${env.OIDC_PROVIDER_URL}",
+  "ssl-required": "external",
+  "principal-attribute": "preferred_username",
+  "use-resource-role-mappings": false,
+  "verify-token-audience": true,
+  "autodetect-bearer-only": true,
+  "credentials": {
+    "secret": "${env.OIDC_CLIENT_SECRET}"
+  }
+}

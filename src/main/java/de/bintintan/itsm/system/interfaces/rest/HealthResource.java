@@ -1,6 +1,7 @@
 package de.bintintan.itsm.system.interfaces.rest;
 
 import de.bintintan.itsm.system.SystemInfoService;
+import jakarta.annotation.security.PermitAll;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.Path;
@@ -28,6 +29,7 @@ public class HealthResource {
     @GET
     @Path("live")
     @Produces(MediaType.APPLICATION_JSON)
+    @PermitAll
     public Response live() {
         return Response.ok().entity(STATUS_UP).build();
     }
@@ -35,6 +37,7 @@ public class HealthResource {
     @GET
     @Path("ready")
     @Produces(MediaType.APPLICATION_JSON)
+    @PermitAll
     public Response ready() {
         if (!systemInfoService.databaseInfo().connected()) {
             return Response.status(Response.Status.SERVICE_UNAVAILABLE).entity(STATUS_DATABASE_DOWN).build();
