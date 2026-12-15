@@ -1,15 +1,4 @@
 apiVersion: v1
-kind: Secret
-metadata:
-  name: itsm-db
-  namespace: itsm
-type: Opaque
-stringData:
-  DB_NAME: itsm
-  DB_USER: itsm
-  DB_PASSWORD: itsm-demo-pw
----
-apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
   name: postgres-data

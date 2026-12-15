@@ -19,25 +19,35 @@ services:
 
   keycloak:
     image: quay.io/keycloak/keycloak:26.3.3
-    command: ["start-dev", "--import-realm"]
+    command: ["start-dev", "--import-realm", "--hostname=http://host.docker.internal:8081"]
+    environment:
+      ITSM_BASE_URL: http://localhost:8090
+      ITSM_WEB_CLIENT_SECRET: ${ITSM_OIDC_CLIENT_SECRET:?set ITSM_OIDC_CLIENT_SECRET in .env}
+      KC_BOOTSTRAP_ADMIN_USERNAME: keyadmin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${ITSM_KC_ADMIN_PASSWORD:?set ITSM_KC_ADMIN_PASSWORD in .env}
     ports:
       - "8081:8080"
     volumes:
-      - ./infrastructure/keycloak:/opt/keycloak/data/import:ro
+      - ./infrastructure/keycloak/itsm-realm.json:/opt/keycloak/data/import/itsm-realm.json:ro
+      - ./secrets-local/compose/itsm-users-0.json:/opt/keycloak/data/import/itsm-users-0.json:ro
 
   itsm-service:
     build:
       context: .
       dockerfile: Dockerfile
     container_name: itsm-service
+    environment:
+      DB_HOST: postgres
+      DB_PORT: "5432"
+      DB_NAME: itsm_db
+      DB_USER: itsm_user
+      CS_PASSWORD: ${ITSM_CS_PASSWORD:?set ITSM_CS_PASSWORD in .env}
+      OIDC_PROVIDER_URL: http://host.docker.internal:8081/realms/itsm
+      OIDC_CLIENT_SECRET: ${ITSM_OIDC_CLIENT_SECRET:?set ITSM_OIDC_CLIENT_SECRET in .env}
     ports:
       - "8090:8080"
-    environment:
-      SPRING_PROFILES_ACTIVE: docker
-      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/itsm_db
-      SPRING_DATASOURCE_USERNAME: itsm_user
-      SPRING_DATASOURCE_PASSWORD: ${ITSM_DB_PASSWORD:-itsm_pass}
-      JWT_JWK_SET_URI: http://keycloak:8080/realms/itsm/protocol/openid-connect/certs
+    volumes:
+      - ./secrets-local/compose/itsm-cs.cs:/opt/jboss/wildfly/standalone/configuration/credstore/itsm-cs.cs:ro
     depends_on:
       postgres:
         condition: service_healthy

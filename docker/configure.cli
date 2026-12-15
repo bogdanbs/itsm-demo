@@ -8,7 +8,9 @@ module add --name=org.postgresql --resources=/tmp/postgresql.jar --dependencies=
 
 /subsystem=datasources/jdbc-driver=postgresql:add(driver-name=postgresql, driver-module-name=org.postgresql, driver-xa-datasource-class-name=org.postgresql.xa.PGXADataSource)
 
-data-source add --name=ItsmDS --jndi-name=java:jboss/datasources/ItsmDS --driver-name=postgresql --connection-url=jdbc:postgresql://${env.DB_HOST:localhost}:${env.DB_PORT:5432}/${env.DB_NAME:itsm} --user-name=${env.DB_USER:itsm} --password=${env.DB_PASSWORD:itsm} --validate-on-match=true --background-validation=false --valid-connection-checker-class-name=org.jboss.jca.adapters.jdbc.extensions.postgres.PostgreSQLValidConnectionChecker --exception-sorter-class-name=org.jboss.jca.adapters.jdbc.extensions.postgres.PostgreSQLExceptionSorter
+/subsystem=elytron/credential-store=itsm-cs:add(path=credstore/itsm-cs.cs, relative-to=jboss.server.config.dir, credential-reference={clear-text=${env.CS_PASSWORD}}, modifiable=false)
+
+data-source add --name=ItsmDS --jndi-name=java:jboss/datasources/ItsmDS --driver-name=postgresql --connection-url=jdbc:postgresql://${env.DB_HOST:localhost}:${env.DB_PORT:5432}/${env.DB_NAME:itsm} --user-name=${env.DB_USER:itsm} --credential-reference={store=itsm-cs, alias=db-password} --validate-on-match=true --background-validation=false --valid-connection-checker-class-name=org.jboss.jca.adapters.jdbc.extensions.postgres.PostgreSQLValidConnectionChecker --exception-sorter-class-name=org.jboss.jca.adapters.jdbc.extensions.postgres.PostgreSQLExceptionSorter
 
 # Undertow's default of 90 s closes websockets because server-sent frames don't count as reads.
 /subsystem=undertow/server=default-server/http-listener=default:write-attribute(name=read-timeout, value=3600000)

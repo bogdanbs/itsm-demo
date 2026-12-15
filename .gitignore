@@ -4,3 +4,11 @@ target/
 /.postman/
 /postman/
 /copilot-session-204252bd-a984-4d7b-9505-8b76f04e4dc9.html
+/secrets-local/
+/.env
+/infrastructure/keycloak/itsm-users-0.json
+/secrets-local/compose/itsm-cs.cs
+/secrets-local/compose/itsm-users-0.json
+/secrets-local/keycloak/itsm-users-0.json
+/secrets-local/itsm-cs.cs
+/data/
