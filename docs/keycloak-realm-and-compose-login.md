@@ -127,7 +127,7 @@ together with the realm:
 One user file per environment, like the credential stores:
 
 - Kubernetes: `secrets-local/keycloak/itsm-users-0.json`
-- Compose: `secrets-local/compose/keycloak/itsm-users-0.json`
+- Compose: `secrets-local/compose/itsm-users-0.json`
 
 Move the `demo` user out of the realm file into the user files as well: its
 password is in the realm file, and therefore in git.
@@ -140,6 +140,7 @@ password is in the realm file, and therefore in git.
   "users": [
     {
       "username": "alice",
+      "createdTimestamp": 1797379200000,
       "enabled": true,
       "emailVerified": true,
       "firstName": "Alice",
@@ -153,6 +154,25 @@ password is in the realm file, and therefore in git.
 ```
 
 Keycloak hashes clear-text passwords during the import.
+
+Fields every user should have:
+
+- **`createdTimestamp`** (milliseconds since 1970). Keycloak sets it only for users
+  created through the admin console or API; on import it takes the value from the
+  file, and without one it stores nothing: the admin console shows an invalid
+  creation date, and the field can't be edited there. Set it once when adding the
+  user to the file: `[DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()`. It then
+  stays the same across re-imports and environments (filling it automatically at
+  import time would need a wrapper around Keycloak's start command: not worth it).
+- **`email`, `firstName`, `lastName`.** Since Keycloak 24 the user profile requires
+  them by default; a user without them is asked to fill them in at the first login
+  ("Update account information"), and asked again after every re-import.
+
+Fixing users that already exist without a creation date: re-import (delete the
+realm, restart Keycloak / recreate the Compose container). Editing
+`user_entity.created_timestamp` in Keycloak's database works too, followed by
+Realm settings → Action → Clear user cache, but changes Keycloak's data behind its
+back.
 
 #### Exporting users from a running Keycloak
 
@@ -176,7 +196,7 @@ Mount the two files individually instead of the whole folder:
 ```yaml
     volumes:
       - ./infrastructure/keycloak/itsm-realm.json:/opt/keycloak/data/import/itsm-realm.json:ro
-      - ./secrets-local/compose/keycloak/itsm-users-0.json:/opt/keycloak/data/import/itsm-users-0.json:ro
+      - ./secrets-local/compose/itsm-users-0.json:/opt/keycloak/data/import/itsm-users-0.json:ro
 ```
 
 A file can't be mounted into a folder that is itself a read-only bind mount:

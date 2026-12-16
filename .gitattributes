@@ -1,1 +1,4 @@
 * text=auto
+
+# SOPS-encrypted files: never convert line endings (CRLF breaks dotenv decryption)
+secrets/** -text
