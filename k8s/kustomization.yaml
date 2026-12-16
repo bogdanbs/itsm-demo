@@ -1,0 +1,14 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - 00-namespace.yaml
+  - 10-postgres.yaml
+  - 20-app.yaml
+  - 30-keycloak.yaml
+  - 40-ingress.yaml
+  - 50-rbac.yaml
+configMapGenerator:
+  - name: keycloak-realm
+    namespace: itsm
+    files:
+      - itsm-realm.json=keycloak/itsm-realm.json

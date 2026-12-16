@@ -28,7 +28,7 @@ services:
     ports:
       - "8081:8080"
     volumes:
-      - ./infrastructure/keycloak/itsm-realm.json:/opt/keycloak/data/import/itsm-realm.json:ro
+      - ./k8s/keycloak/itsm-realm.json:/opt/keycloak/data/import/itsm-realm.json:ro
       - ./secrets-local/compose/itsm-users-0.json:/opt/keycloak/data/import/itsm-users-0.json:ro
 
   itsm-service:

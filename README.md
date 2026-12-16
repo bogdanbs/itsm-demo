@@ -38,7 +38,7 @@ mvn clean package
 minikube image build -t itsm-demo:0.1.0 .
 
 # 4. Deployen
-kubectl apply -f k8s/
+kubectl apply -k k8s
 
 # 5. Warten, bis alles läuft
 kubectl get pods -n itsm -w
@@ -108,7 +108,7 @@ sein wie in der Keycloak-Realm-Importdatei.
 Nach dem Einrichten von Ingress und Hosts deployen beziehungsweise neu starten:
 
 ```powershell
-kubectl apply -f k8s/
+kubectl apply -k k8s
 kubectl rollout restart deployment/itsm-demo -n itsm
 kubectl rollout restart deployment/keycloak -n itsm
 ```
