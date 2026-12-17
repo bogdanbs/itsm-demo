@@ -19,3 +19,7 @@ COPY --chown=jboss:root target/itsm-demo.war /opt/jboss/wildfly/standalone/deplo
 
 EXPOSE 8080
 CMD ["/opt/jboss/wildfly/bin/standalone.sh", "-b", "0.0.0.0"]
+
+ARG IMAGE_TAG=dev
+ENV ITSM_IMAGE_TAG=$IMAGE_TAG
+LABEL org.opencontainers.image.version=$IMAGE_TAG

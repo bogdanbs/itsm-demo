@@ -22,6 +22,8 @@ public class HealthResource {
     private static final Map<String, String> STATUS_UP = Map.of("status", "UP");
     private static final Map<String, String> STATUS_DATABASE_DOWN =
             Map.of("status", "DOWN", "reason", "Database cannot be reached");
+    private static final String IMAGE_TAG =
+            System.getenv().getOrDefault("ITSM_IMAGE_TAG", "unknown");
 
     @Inject
     private SystemInfoService systemInfoService;
@@ -31,7 +33,7 @@ public class HealthResource {
     @Produces(MediaType.APPLICATION_JSON)
     @PermitAll
     public Response live() {
-        return Response.ok().entity(STATUS_UP).build();
+        return Response.ok().entity(Map.of("status", "UP", "version", IMAGE_TAG)).build();
     }
 
     @GET

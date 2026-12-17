@@ -41,7 +41,7 @@ spec:
             - 'until wget -q -O /dev/null http://keycloak:8080/realms/itsm/.well-known/openid-configuration; do echo waiting for keycloak; sleep 2; done'
       containers:
         - name: wildfly
-          image: itsm-demo:0.1.0
+          image: itsm-demo
           imagePullPolicy: Never   # Image wird mit "minikube image build" lokal gebaut
           ports:
             - name: http
