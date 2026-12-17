@@ -14,4 +14,4 @@ configMapGenerator:
       - itsm-realm.json=keycloak/itsm-realm.json
 images:
   - name: itsm-demo
-    newTag: 9db1a10-dirty-20261217163913
+    newTag: 1be85c4
