@@ -7,6 +7,7 @@ resources:
   - 30-keycloak.yaml
   - 40-ingress.yaml
   - 50-rbac.yaml
+  - 60-network-policies.yaml
 configMapGenerator:
   - name: keycloak-realm
     namespace: itsm
