@@ -13,6 +13,10 @@ spec:
       labels:
         app: keycloak
     spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile: { type: RuntimeDefault }
       containers:
         - name: keycloak
           image: quay.io/keycloak/keycloak:26.3.3
@@ -24,6 +28,9 @@ spec:
             - --health-enabled=true
             - --hostname=http://keycloak.itsm.test
             - --proxy-headers=xforwarded
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: [ ALL ] }
           env:
             - name: KC_DB
               value: postgres
