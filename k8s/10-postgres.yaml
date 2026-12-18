@@ -32,6 +32,10 @@ spec:
           ports:
             - containerPort: 5432
           env:
+            - name: KC_DB_USERNAME
+              valueFrom: { secretKeyRef: { name: keycloak-runtime, key: db-username } }
+            - name: KC_DB_PASSWORD
+              valueFrom: { secretKeyRef: { name: keycloak-runtime, key: db-password } }
             - name: POSTGRES_DB
               valueFrom: { secretKeyRef: { name: itsm-db, key: DB_NAME } }
             - name: POSTGRES_USER
@@ -51,10 +55,15 @@ spec:
           volumeMounts:
             - name: data
               mountPath: /var/lib/postgresql/data
+            - name: init
+              mountPath: /docker-entrypoint-initdb.d
+              readOnly: true
       volumes:
         - name: data
           persistentVolumeClaim:
             claimName: postgres-data
+        - name: init
+          configMap: { name: postgres-init }
 ---
 apiVersion: v1
 kind: Service

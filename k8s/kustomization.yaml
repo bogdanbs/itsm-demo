@@ -12,6 +12,10 @@ configMapGenerator:
     namespace: itsm
     files:
       - itsm-realm.json=keycloak/itsm-realm.json
+  - name: postgres-init
+    namespace: itsm
+    files:
+      - init-keycloak-db.sh=postgres/init-keycloak-db.sh
 images:
   - name: itsm-demo
     newTag: 1be85c4
