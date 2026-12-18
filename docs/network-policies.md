@@ -396,12 +396,208 @@ kubectl describe networkpolicy postgres-from-app-and-keycloak -n itsm
    kubectl run np-test -n default --rm -it --image=busybox:1.36 --restart=Never -- wget -q -T 3 -O- http://keycloak.itsm:8080/realms/itsm
    ```
 
-## N5. Next (optional): egress
+## N5. Egress: outgoing traffic
 
-Restrict outgoing traffic too (for example, Postgres needs no outgoing connections
-at all). With `policyTypes: [Egress]` and no rule, the pod can't even resolve DNS,
-so every egress policy needs a rule for CoreDNS (`kube-system`, `k8s-app: kube-dns`,
-UDP/TCP 53).
+N1–N4 control who may connect **to** a pod. Egress controls where a pod may
+connect **to**. It limits the damage of a compromised pod: an attacker in the app
+container can't reach the internet, other namespaces, or the database of another
+service. Postgres needs no outgoing connection at all.
+
+### Who connects where
+
+| From | To | Port | Why |
+|---|---|---|---|
+| itsm-demo, keycloak | CoreDNS (`kube-system`, `k8s-app: kube-dns`) | 53 UDP + TCP | resolving `postgres`, `keycloak`, … |
+| itsm-demo (app + `wait-postgres`) | postgres | 5432 | JDBC, `pg_isready` |
+| itsm-demo (`wait-keycloak`) | keycloak | 8080 | `http://keycloak:8080/...` |
+| itsm-demo (app) | ingress controller (`ingress-nginx`) | 80 | OIDC calls to `http://keycloak.itsm.test` |
+| keycloak | postgres | 5432 | Keycloak's database |
+| postgres | – | – | nothing |
+
+Not needed: replies. Policies are stateful: the answer to an allowed incoming
+connection (browser → app, kubelet probe → pod) goes out without an egress rule.
+Keycloak runs `start-dev` (local caches, no cluster traffic between Keycloak pods).
+
+**Which destination does the policy see?** The app calls `keycloak.itsm.test`,
+which `hostAliases` points at the node IP `192.168.49.2`, port 80. The ingress
+controller listens there via `hostPort: 80`. A hostPort is an iptables DNAT rule in
+the node (`CNI-HOSTPORT-DNAT`, from the `portmap` CNI plugin): it rewrites the
+destination to the ingress controller **pod** (`10.244.x.x:80`) before Calico
+checks the policy. Service IPs work the same way (kube-proxy DNATs `10.96.x.x`
+to a pod IP first). So the rule names the ingress controller pods, not
+`ipBlock: 192.168.49.2/32`. The experiment below shows it.
+
+### N5.1 Default deny for outgoing traffic
+
+Add to `k8s/60-network-policies.yaml`:
+
+```yaml
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-egress
+  namespace: itsm
+spec:
+  podSelector: {}
+  policyTypes: [Egress]    # no egress rules → nothing gets out, not even DNS
+```
+
+(It could also be one policy with `policyTypes: [Ingress, Egress]`; two separate
+ones make each easy to find and to remove on its own.)
+
+### N5.2 DNS for the app and Keycloak
+
+```yaml
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: dns-egress
+  namespace: itsm
+spec:
+  podSelector:
+    matchExpressions:
+      - { key: app, operator: In, values: [itsm-demo, keycloak] }
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: kube-system }
+          podSelector:
+            matchLabels: { k8s-app: kube-dns }
+      ports:
+        - { protocol: UDP, port: 53 }
+        - { protocol: TCP, port: 53 }
+```
+
+- `matchExpressions` with `In` selects several apps in one policy. Postgres is
+  left out: it resolves no names.
+- TCP 53 as well as UDP: DNS falls back to TCP for large answers.
+- The pod sends to the `kube-dns` Service IP (`10.96.0.10`); after kube-proxy's
+  DNAT the policy sees the CoreDNS pod, which the selector matches.
+
+### N5.3 The app
+
+```yaml
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: itsm-demo-egress
+  namespace: itsm
+spec:
+  podSelector:
+    matchLabels: { app: itsm-demo }
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - podSelector: { matchLabels: { app: postgres } }
+      ports:
+        - { protocol: TCP, port: 5432 }
+    - to:
+        - podSelector: { matchLabels: { app: keycloak } }
+      ports:
+        - { protocol: TCP, port: 8080 }
+    - to:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: ingress-nginx }
+          podSelector:
+            matchLabels: { app.kubernetes.io/name: ingress-nginx }
+      ports:
+        - { protocol: TCP, port: 80 }
+```
+
+Three separate rules (three `- to:`), each with its own port. One rule with all
+three destinations and all three ports would also allow app → postgres:80 or
+app → ingress:5432. Ports are numbers here: a named port in an egress rule refers
+to the **destination** pod's port names, which is easy to misread.
+
+### N5.4 Keycloak
+
+```yaml
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: keycloak-egress
+  namespace: itsm
+spec:
+  podSelector:
+    matchLabels: { app: keycloak }
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - podSelector: { matchLabels: { app: postgres } }
+      ports:
+        - { protocol: TCP, port: 5432 }
+```
+
+Postgres gets no egress policy: `default-deny-egress` alone applies to it.
+
+### N5.5 Check
+
+Apply (`kubectl apply -k k8s`), then:
+
+1. **Everything still works**, including startup (init containers, Flyway,
+   Keycloak's DB connection, the app's OIDC discovery):
+
+   ```powershell
+   kubectl rollout restart deploy/keycloak -n itsm
+   kubectl rollout status deploy/keycloak -n itsm
+   kubectl rollout restart deploy/itsm-demo -n itsm
+   kubectl rollout status deploy/itsm-demo -n itsm
+   ```
+
+   Then log in at `http://itsm.itsm.test/itsm-demo/` and open a ticket.
+
+2. **A pod with the app's label**: allowed destinations work, the rest doesn't.
+   `kubectl run` can't set `hostAliases`, so the Keycloak call goes to the node IP
+   with the host name as header (same path as the app's call):
+
+   ```powershell
+   kubectl run np-test -n itsm --labels=app=itsm-demo --rm -it --image=busybox:1.36 --restart=Never -- sh
+   ```
+
+   In the pod:
+
+   ```sh
+   nslookup postgres                          # resolves
+   nc -zv -w 3 postgres 5432                  # open
+   wget -q -T 3 -O- --header 'Host: keycloak.itsm.test' http://192.168.49.2/realms/itsm | head -c 80; echo   # realm JSON
+   nc -zv -w 3 keycloak 9000                  # timed out (management port not allowed)
+   wget -q -T 3 -O- http://example.com        # resolves, then "download timed out"
+   exit
+   ```
+
+3. **A pod with Postgres' label** gets nowhere, not even DNS:
+
+   ```powershell
+   kubectl run np-test -n itsm --labels=app=postgres --rm -it --image=busybox:1.36 --restart=Never -- nslookup -timeout=3 postgres
+   ```
+
+   Expected: `connection timed out; no servers could be reached`.
+
+### Experiment: `ipBlock` to the node IP
+
+To see the DNAT effect, temporarily replace the ingress controller rule in
+`itsm-demo-egress` with what the app's configuration suggests:
+
+```yaml
+    - to:
+        - ipBlock: { cidr: 192.168.49.2/32 }
+      ports:
+        - { protocol: TCP, port: 80 }
+```
+
+Apply, and repeat the `wget ... http://192.168.49.2/...` from check 2: it times
+out, although the rule names exactly that IP and port. By the time Calico checks
+the policy, the destination is the ingress controller pod. Put the pod rule back
+and apply again.
+
+Where `ipBlock` with the node IP **is** right: for destinations that really are
+the node, such as the API server (`hostNetwork`, `192.168.49.2:8443`), if a pod
+ever needs to call the Kubernetes API.
 
 ## Compose
 
