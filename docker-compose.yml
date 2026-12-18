@@ -9,6 +9,11 @@ services:
       POSTGRES_PASSWORD: ${ITSM_DB_PASSWORD:-itsm_pass}
     ports:
       - "127.0.0.1:5433:5432"
+    user: "70:70"
+    security_opt: [ "no-new-privileges:true" ]
+    cap_drop: [ ALL ]
+    read_only: true
+    tmpfs: [ /run/postgresql, /tmp ]
     volumes:
       - ./data/postgres:/var/lib/postgresql/data
     healthcheck:
@@ -27,6 +32,8 @@ services:
       KC_BOOTSTRAP_ADMIN_PASSWORD: ${ITSM_KC_ADMIN_PASSWORD:?set ITSM_KC_ADMIN_PASSWORD in .env}
     ports:
       - "8081:8080"
+    security_opt: [ "no-new-privileges:true" ]
+    cap_drop: [ ALL ]
     volumes:
       - ./k8s/keycloak/itsm-realm.json:/opt/keycloak/data/import/itsm-realm.json:ro
       - ./secrets-local/compose/itsm-users-0.json:/opt/keycloak/data/import/itsm-users-0.json:ro
@@ -46,6 +53,8 @@ services:
       OIDC_CLIENT_SECRET: ${ITSM_OIDC_CLIENT_SECRET:?set ITSM_OIDC_CLIENT_SECRET in .env}
     ports:
       - "8090:8080"
+    security_opt: [ "no-new-privileges:true" ]
+    cap_drop: [ ALL ]
     volumes:
       - ./secrets-local/compose/itsm-cs.cs:/opt/jboss/wildfly/standalone/configuration/credstore/itsm-cs.cs:ro
     depends_on:
