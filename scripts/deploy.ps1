@@ -1,6 +1,10 @@
 $ErrorActionPreference = 'Stop'
 Set-Location (Split-Path $PSScriptRoot)          # project root
 
+# minikube commands fail silently when the cluster is down: check up front
+minikube status
+if ($LASTEXITCODE) { throw "minikube is not running (status exit code $LASTEXITCODE): run 'minikube start' first" }
+
 $inputs = 'src', 'pom.xml', 'Dockerfile', 'docker'
 $tag = git log -1 --format=%h -- $inputs
 if (git status --porcelain -- $inputs) { $tag += '-dirty-' + (Get-Date -Format 'yyyyMMddHHmmss') }
