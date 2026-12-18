@@ -23,11 +23,29 @@ spec:
           hostnames:
             - keycloak.itsm.test
       initContainers:
+        - name: copy-wildfly-files
+          image: itsm-demo
+          imagePullPolicy: Never
+          command:
+            - sh
+            - -c
+            - cp -R /opt/jboss/wildfly/standalone/configuration/. /seed/configuration/ &&
+              cp -R /opt/jboss/wildfly/standalone/deployments/. /seed/deployments/
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: [ ALL ] }
+            readOnlyRootFilesystem: true
+          volumeMounts:
+            - name: wildfly-configuration
+              mountPath: /seed/configuration
+            - name: wildfly-deployments
+              mountPath: /seed/deployments
         - name: wait-postgres
           image: postgres:16-alpine
           securityContext:
             allowPrivilegeEscalation: false
             capabilities: { drop: [ ALL ] }
+            readOnlyRootFilesystem: true
           env:
             - name: DB_HOST
               value: postgres       # Name des Kubernetes-Service
@@ -46,6 +64,7 @@ spec:
           securityContext:
             allowPrivilegeEscalation: false
             capabilities: { drop: [ ALL ] }
+            readOnlyRootFilesystem: true
           command:
             - /bin/sh
             - -c
@@ -62,6 +81,7 @@ spec:
           securityContext:
             allowPrivilegeEscalation: false
             capabilities: { drop: [ ALL ] }
+            readOnlyRootFilesystem: true
           env:
             - name: FLYWAY_ENABLED
               value: "true"
@@ -91,9 +111,21 @@ spec:
                   name: itsm-credstore
                   key: store-password
           volumeMounts:
+            - name: wildfly-configuration
+              mountPath: /opt/jboss/wildfly/standalone/configuration
             - name: credstore
               mountPath: /opt/jboss/wildfly/standalone/configuration/credstore
               readOnly: true
+            - name: wildfly-deployments
+              mountPath: /opt/jboss/wildfly/standalone/deployments
+            - name: wildfly-data
+              mountPath: /opt/jboss/wildfly/standalone/data
+            - name: wildfly-tmp
+              mountPath: /opt/jboss/wildfly/standalone/tmp
+            - name: wildfly-log
+              mountPath: /opt/jboss/wildfly/standalone/log
+            - name: tmp
+              mountPath: /tmp
           startupProbe:
             httpGet: { path: /itsm-demo/api/health/live, port: http }
             periodSeconds: 5
@@ -117,6 +149,18 @@ spec:
             secretName: itsm-credstore
             items:
               - { key: itsm-cs.cs, path: itsm-cs.cs }
+        - name: wildfly-configuration
+          emptyDir: { }
+        - name: wildfly-deployments
+          emptyDir: { }
+        - name: wildfly-data
+          emptyDir: { }
+        - name: wildfly-tmp
+          emptyDir: { }
+        - name: wildfly-log
+          emptyDir: { }
+        - name: tmp
+          emptyDir: { }
 ---
 apiVersion: v1
 kind: Service

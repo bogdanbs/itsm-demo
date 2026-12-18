@@ -116,7 +116,7 @@ Then the usual: log in, open a ticket, and restart the app once
 (`kubectl rollout restart deploy/itsm-demo -n itsm`) so the init containers run
 under the new settings.
 
-## S4. Read-only root filesystem (next)
+## S4. Read-only root filesystem
 
 `readOnlyRootFilesystem: true` makes the image filesystem read-only. Everything a
 program writes then has to go to a volume (an `emptyDir` for scratch data). It
@@ -154,17 +154,227 @@ up=$(awk -v id="$id" '$2 ~ id && $3=="overlay" {print $4}' /proc/mounts | tr , '
 sudo find "$up" -maxdepth 5
 ```
 
+### S4.1 Postgres
+
+`k8s/10-postgres.yaml`, container `postgres`:
+
+```yaml
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: [ALL] }
+            readOnlyRootFilesystem: true
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql/data
+            - name: init
+              mountPath: /docker-entrypoint-initdb.d
+              readOnly: true
+            - name: run
+              mountPath: /run/postgresql
+            - name: tmp
+              mountPath: /tmp
+```
+
+and under `volumes`:
+
+```yaml
+        - name: run
+          emptyDir: {}
+        - name: tmp
+          emptyDir: {}
+```
+
+- `/run/postgresql`: socket and lock file (`/var/run` is a link to `/run`).
+  An `emptyDir` is world-writable, so uid 70 can write there. The entrypoint's
+  `chmod` on that directory fails as non-owner, but the script ignores that
+  (`|| :`).
+- `/tmp` didn't show up in the list, but only because the list comes from a
+  normal start. On an **empty** data directory, the entrypoint runs `initdb` and
+  the init script. Bash can put heredocs (`<<'EOSQL'`) into a temporary file
+  under `/tmp`. A read-only `/tmp` would break exactly the rebuild case, which
+  is rarely tested. The empty volume costs nothing.
+
+### S4.2 WildFly
+
+The image directories that WildFly writes to:
+
+- `standalone/data`, `standalone/tmp`, `standalone/log` and `/tmp` contain
+  nothing WildFly needs from the image (the Dockerfile deletes `data` and `log`;
+  `standalone/tmp` and `/tmp` only hold leftovers of the build: `embedded-server/`,
+  `postgresql.jar`, `configure.cli`): an empty `emptyDir` is enough.
+- `standalone/configuration` and `standalone/deployments` contain files from
+  the image (`standalone.xml`, the WAR) **and** get files written at runtime.
+  An `emptyDir` over them would hide the image files. An init container from the
+  **same image** copies them into `emptyDir`s first. Kustomize's `images` entry
+  also sets the tag of init containers, so both always use the same build.
+
+`k8s/20-app.yaml`, as the **first** init container (before `wait-postgres`):
+
+```yaml
+        - name: copy-wildfly-files
+          image: itsm-demo
+          imagePullPolicy: Never
+          command:
+            - sh
+            - -c
+            - cp -R /opt/jboss/wildfly/standalone/configuration/. /seed/configuration/ &&
+              cp -R /opt/jboss/wildfly/standalone/deployments/. /seed/deployments/
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: [ALL] }
+            readOnlyRootFilesystem: true
+          volumeMounts:
+            - name: wildfly-configuration
+              mountPath: /seed/configuration
+            - name: wildfly-deployments
+              mountPath: /seed/deployments
+```
+
+- `cp -R`, not `cp -a`: as uid 1000 the copy can't keep the owner `jboss:root`
+  anyway. The copies belong to uid 1000, which is what WildFly runs as.
+- `/.` copies the directory's contents including hidden files, not the
+  directory itself.
+
+Container `wildfly`: `readOnlyRootFilesystem: true` in its `securityContext`, and
+the mounts:
+
+```yaml
+          volumeMounts:
+            - name: wildfly-configuration
+              mountPath: /opt/jboss/wildfly/standalone/configuration
+            - name: credstore
+              mountPath: /opt/jboss/wildfly/standalone/configuration/credstore
+              readOnly: true
+            - name: wildfly-deployments
+              mountPath: /opt/jboss/wildfly/standalone/deployments
+            - name: wildfly-data
+              mountPath: /opt/jboss/wildfly/standalone/data
+            - name: wildfly-tmp
+              mountPath: /opt/jboss/wildfly/standalone/tmp
+            - name: wildfly-log
+              mountPath: /opt/jboss/wildfly/standalone/log
+            - name: tmp
+              mountPath: /tmp
+```
+
+The credstore Secret is mounted **inside** the configuration `emptyDir`. Nested
+mounts work: the kubelet mounts the outer directory first.
+
+`volumes`, next to `credstore`:
+
+```yaml
+        - name: wildfly-configuration
+          emptyDir: {}
+        - name: wildfly-deployments
+          emptyDir: {}
+        - name: wildfly-data
+          emptyDir: {}
+        - name: wildfly-tmp
+          emptyDir: {}
+        - name: wildfly-log
+          emptyDir: {}
+        - name: tmp
+          emptyDir: {}
+```
+
+The init containers `wait-postgres` and `wait-keycloak` write nothing: they get
+`readOnlyRootFilesystem: true` without any volume.
+
+What `emptyDir` means for the data: it lives as long as the **pod**, not the
+container. A container restart (for example after a failed liveness probe) keeps
+it, a new pod starts empty. For WildFly that's how it was before: the image
+filesystem was also fresh for every new pod. The log in `standalone/log` was
+never persistent; `kubectl logs` shows the console output as before.
+
+### S4.3 Check
+
+```powershell
+kubectl apply -k k8s
+kubectl get pods -n itsm -w
+```
+
+A container that writes somewhere it isn't allowed to now fails with
+`Read-only file system` (`kubectl logs`, or `kubectl logs -c <init container>`).
+
+Then check:
+
+1. **The setting is active**:
+
+   ```powershell
+   kubectl get pod -n itsm -l app=itsm-demo -o jsonpath='{range .items[0].spec.initContainers[*]}{.name}: {.securityContext.readOnlyRootFilesystem}{"\n"}{end}{range .items[0].spec.containers[*]}{.name}: {.securityContext.readOnlyRootFilesystem}{"\n"}{end}'
+   kubectl exec -n itsm deploy/itsm-demo -c wildfly -- touch /opt/jboss/wildfly/standalone/x
+   kubectl exec -n itsm deploy/postgres -- touch /var/lib/postgresql/x
+   ```
+
+   Expected: `true` four times, and `Read-only file system` for both `touch`.
+   The test directories are writable for these users without S4 (`standalone/` belongs to `jboss`, `/var/lib/postgresql` is world-writable): a
+   `Permission denied` would only mean "not your directory" and prove nothing.
+
+2. **WildFly writes to its volumes**:
+
+   ```powershell
+   kubectl exec -n itsm deploy/itsm-demo -c wildfly -- ls /opt/jboss/wildfly/standalone/deployments /opt/jboss/wildfly/standalone/configuration/standalone_xml_history
+   ```
+
+   Expected: `itsm-demo.war` and `itsm-demo.war.deployed`, and the history files.
+
+3. **Everything works**: log in, open and change a ticket, `/health/live` shows
+   the version.
+
 ## Compose
 
-The same settings exist in Compose, per service:
+Compose has most of the same settings, per service, under other names:
+
+| Kubernetes | Compose |
+|---|---|
+| `runAsUser` / `runAsGroup` | `user: "70:70"` |
+| `runAsNonRoot` | – (no check; `user:` is all there is) |
+| `allowPrivilegeEscalation: false` | `security_opt: ["no-new-privileges:true"]` |
+| `capabilities: drop: [ALL]` | `cap_drop: [ALL]` |
+| `seccompProfile: RuntimeDefault` | – (Docker applies its default profile without any setting) |
+| `readOnlyRootFilesystem: true` | `read_only: true` |
+| `emptyDir` for scratch data | `tmpfs: [...]` (in memory, gone when the container stops) |
+| `automountServiceAccountToken: false` | – (no API token in Compose) |
+
+### postgres
 
 ```yaml
     user: "70:70"
     security_opt: ["no-new-privileges:true"]
     cap_drop: [ALL]
     read_only: true
-    tmpfs: [/run/postgresql]
+    tmpfs: [/run/postgresql, /tmp]
 ```
 
-Docker applies its default seccomp profile in Compose without any setting
-(unlike Kubernetes), and there's no ServiceAccount token.
+The bind-mounted data directory `./data/postgres` already belongs to uid 70
+(checked: Docker Desktop keeps Linux ownership on Windows bind mounts), so
+Postgres can start as uid 70 directly. The root entrypoint used to `chown` it.
+
+### keycloak and itsm-service
+
+```yaml
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+```
+
+Both images already run as uid 1000. No `read_only`:
+
+- **keycloak**: `start-dev` rewrites `/opt/keycloak/lib` at every start (S4).
+- **itsm-service**: Compose has no init containers. The usual substitutes have
+  catches: a named volume over `deployments/` is filled from the image only when
+  it is **empty**, so after a rebuild WildFly would keep deploying the **old**
+  WAR; a one-shot copy service (`depends_on: condition:
+  service_completed_successfully`) works but adds a service and two volumes to
+  the quick local setup. Compose is the development environment; the read-only
+  filesystem is enforced where it matters, in the cluster.
+
+### Check
+
+```powershell
+docker compose up -d --build
+docker compose ps        # all running, postgres healthy
+docker exec itsm-postgres sh -c 'id; grep -E "^(CapBnd|NoNewPrivs|Seccomp_filters):" /proc/1/status; touch /var/lib/postgresql/x'
+```
+
+Expected: uid 70, `CapBnd: 0000000000000000`, `NoNewPrivs: 1`, and `Read-only
+file system`. Then log in at `http://localhost:8090/itsm-demo/`.

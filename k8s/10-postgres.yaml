@@ -40,6 +40,7 @@ spec:
           securityContext:
             allowPrivilegeEscalation: false
             capabilities: { drop: [ ALL ] }
+            readOnlyRootFilesystem: true
           env:
             - name: KC_DB_USERNAME
               valueFrom: { secretKeyRef: { name: keycloak-runtime, key: db-username } }
@@ -67,12 +68,20 @@ spec:
             - name: init
               mountPath: /docker-entrypoint-initdb.d
               readOnly: true
+            - name: run
+              mountPath: /run/postgresql
+            - name: tmp
+              mountPath: /tmp
       volumes:
         - name: data
           persistentVolumeClaim:
             claimName: postgres-data
         - name: init
           configMap: { name: postgres-init }
+        - name: run
+          emptyDir: { }
+        - name: tmp
+          emptyDir: { }
 ---
 apiVersion: v1
 kind: Service
