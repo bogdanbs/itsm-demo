@@ -20,3 +20,5 @@ configMapGenerator:
 images:
   - name: itsm-demo
     newTag: 1be85c4
+  - name: itsm-keycloak
+    newTag: 7efdaf4

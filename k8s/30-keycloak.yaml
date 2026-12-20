@@ -19,21 +19,22 @@ spec:
         seccompProfile: { type: RuntimeDefault }
       containers:
         - name: keycloak
-          image: quay.io/keycloak/keycloak:26.3.3
+          image: itsm-keycloak
+          imagePullPolicy: Never   # built locally with "minikube image build"
           args:
-            - start-dev
+            - start
+            - --optimized
+            - --http-enabled=true
             - --http-port=8080
             - --http-management-port=9000
-            - --import-realm
-            - --health-enabled=true
             - --hostname=http://keycloak.itsm.test
             - --proxy-headers=xforwarded
+            - --import-realm
+            - --cache=local
           securityContext:
             allowPrivilegeEscalation: false
             capabilities: { drop: [ ALL ] }
           env:
-            - name: KC_DB
-              value: postgres
             - name: KC_DB_URL_HOST
               value: postgres
             - name: KC_DB_URL_DATABASE
