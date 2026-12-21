@@ -15,6 +15,9 @@
         </resource-bundle>
     </application>
     <factory>
+        <external-context-factory>
+            de.bintintan.itsm.common.interfaces.web.SecureWebsocketExternalContextFactory
+        </external-context-factory>
         <exception-handler-factory>
             org.primefaces.application.exceptionhandler.PrimeExceptionHandlerFactory
         </exception-handler-factory>

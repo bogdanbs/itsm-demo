@@ -27,7 +27,7 @@ spec:
             - --http-enabled=true
             - --http-port=8080
             - --http-management-port=9000
-            - --hostname=http://keycloak.itsm.test
+            - --hostname=https://keycloak.itsm.test
             - --proxy-headers=xforwarded
             - --import-realm
             - --cache=local
@@ -61,7 +61,7 @@ spec:
                   name: keycloak-runtime
                   key: admin-password
             - name: ITSM_BASE_URL
-              value: http://itsm.itsm.test
+              value: https://itsm.itsm.test
             - name: ITSM_WEB_CLIENT_SECRET
               valueFrom:
                 secretKeyRef:

@@ -15,4 +15,7 @@ data-source add --name=ItsmDS --jndi-name=java:jboss/datasources/ItsmDS --driver
 # Undertow's default of 90 s closes websockets because server-sent frames don't count as reads.
 /subsystem=undertow/server=default-server/http-listener=default:write-attribute(name=read-timeout, value=3600000)
 
+# Behind the TLS-terminating gateway: take scheme, host and client address from X-Forwarded-*.
+/subsystem=undertow/server=default-server/http-listener=default:write-attribute(name=proxy-address-forwarding, value=true)
+
 stop-embedded-server

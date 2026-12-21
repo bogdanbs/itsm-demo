@@ -1,0 +1,25 @@
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: itsm-ca
+spec:
+  ca:
+    secretName: itsm-ca          # in namespace cert-manager
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: itsm-tls
+  namespace: istio-ingress       # next to the Gateway that uses it
+spec:
+  secretName: itsm-tls
+  dnsNames:
+    - itsm.itsm.test
+    - keycloak.itsm.test
+  issuerRef:
+    kind: ClusterIssuer
+    name: itsm-ca
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Always       # new key at every renewal

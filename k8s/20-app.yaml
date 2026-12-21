@@ -65,6 +65,25 @@ spec:
             - /bin/sh
             - -c
             - 'until wget -q -O /dev/null http://keycloak:8080/realms/itsm/.well-known/openid-configuration; do echo waiting for keycloak; sleep 2; done'
+        - name: build-truststore
+          image: itsm-demo
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: [ ALL ] }
+            readOnlyRootFilesystem: true
+          command:
+            - sh
+            - -c
+            - >-
+              cp "$JAVA_HOME/lib/security/cacerts" /truststore/cacerts &&
+              keytool -importcert -noprompt -alias itsm-demo-ca
+              -file /ca/itsm-ca.crt -keystore /truststore/cacerts -storepass changeit
+          volumeMounts:
+            - name: truststore
+              mountPath: /truststore
+            - name: itsm-ca
+              mountPath: /ca
+              readOnly: true
       containers:
         - name: wildfly
           image: itsm-demo
@@ -90,7 +109,7 @@ spec:
             - name: DB_USER
               valueFrom: { secretKeyRef: { name: itsm-db, key: DB_USER } }
             - name: OIDC_PROVIDER_URL
-              value: http://keycloak.itsm.test/realms/itsm
+              value: https://keycloak.itsm.test/realms/itsm
             - name: OIDC_CLIENT_SECRET
               valueFrom:
                 secretKeyRef:
@@ -106,6 +125,8 @@ spec:
                 secretKeyRef:
                   name: itsm-credstore
                   key: store-password
+            - name: JAVA_TOOL_OPTIONS
+              value: -Djavax.net.ssl.trustStore=/truststore/cacerts -Djavax.net.ssl.trustStorePassword=changeit
           volumeMounts:
             - name: wildfly-configuration
               mountPath: /opt/jboss/wildfly/standalone/configuration
@@ -122,6 +143,9 @@ spec:
               mountPath: /opt/jboss/wildfly/standalone/log
             - name: tmp
               mountPath: /tmp
+            - name: truststore
+              mountPath: /truststore
+              readOnly: true
           startupProbe:
             httpGet: { path: /itsm-demo/api/health/live, port: http }
             periodSeconds: 5
@@ -157,6 +181,11 @@ spec:
           emptyDir: { }
         - name: tmp
           emptyDir: { }
+        - name: truststore
+          emptyDir: { }
+        - name: itsm-ca
+          configMap:
+            name: itsm-ca
 ---
 apiVersion: v1
 kind: Service

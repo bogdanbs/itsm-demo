@@ -17,6 +17,17 @@ spec:
       hostname: "*.itsm.test"
       allowedRoutes:
         namespaces:
+          from: Same
+    - name: https
+      protocol: HTTPS
+      port: 443
+      hostname: "*.itsm.test"
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - name: itsm-tls
+      allowedRoutes:
+        namespaces:
           from: Selector
           selector:
             matchLabels: { kubernetes.io/metadata.name: itsm }
@@ -30,6 +41,7 @@ spec:
   parentRefs:
     - name: itsm-gateway
       namespace: istio-ingress
+      sectionName: https
   hostnames: [itsm.itsm.test]
   rules:
     - backendRefs:
@@ -45,8 +57,25 @@ spec:
   parentRefs:
     - name: itsm-gateway
       namespace: istio-ingress
+      sectionName: https
   hostnames: [keycloak.itsm.test]
   rules:
     - backendRefs:
         - name: keycloak
           port: 8080
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: http-to-https
+  namespace: istio-ingress
+spec:
+  parentRefs:
+    - name: itsm-gateway
+      sectionName: http
+  rules:
+    - filters:
+        - type: RequestRedirect
+          requestRedirect:
+            scheme: https
+            statusCode: 301

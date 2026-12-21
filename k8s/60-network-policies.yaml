@@ -113,7 +113,7 @@ spec:
           podSelector:
             matchLabels: { gateway.networking.k8s.io/gateway-name: itsm-gateway }
       ports:
-        - { protocol: TCP, port: 80 }
+        - { protocol: TCP, port: 443 }
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy

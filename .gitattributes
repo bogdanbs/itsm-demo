@@ -4,3 +4,4 @@
 secrets/** -text
 # Shell scripts run in Linux containers: always LF
 *.sh text eol=lf
+*.cli text eol=lf
