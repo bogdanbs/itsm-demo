@@ -26,7 +26,7 @@ spec:
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
-  name: itsm-demo-from-ingress
+  name: itsm-demo-from-gateway
   namespace: itsm
 spec:
   podSelector:
@@ -35,16 +35,16 @@ spec:
   ingress:
     - from:
         - namespaceSelector:
-            matchLabels: { kubernetes.io/metadata.name: ingress-nginx }
+            matchLabels: { kubernetes.io/metadata.name: istio-ingress }
           podSelector:
-            matchLabels: { app.kubernetes.io/name: ingress-nginx }
+            matchLabels: { gateway.networking.k8s.io/gateway-name: itsm-gateway }
       ports:
         - { protocol: TCP, port: http }
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
-  name: keycloak-from-ingress-and-app
+  name: keycloak-from-gateway-and-app
   namespace: itsm
 spec:
   podSelector:
@@ -53,9 +53,9 @@ spec:
   ingress:
     - from:
         - namespaceSelector:
-            matchLabels: { kubernetes.io/metadata.name: ingress-nginx }
+            matchLabels: { kubernetes.io/metadata.name: istio-ingress }
           podSelector:
-            matchLabels: { app.kubernetes.io/name: ingress-nginx }
+            matchLabels: { gateway.networking.k8s.io/gateway-name: itsm-gateway }
         - podSelector: { matchLabels: { app: itsm-demo } }
       ports:
         - { protocol: TCP, port: http }
@@ -109,9 +109,9 @@ spec:
         - { protocol: TCP, port: 8080 }
     - to:
         - namespaceSelector:
-            matchLabels: { kubernetes.io/metadata.name: ingress-nginx }
+            matchLabels: { kubernetes.io/metadata.name: istio-ingress }
           podSelector:
-            matchLabels: { app.kubernetes.io/name: ingress-nginx }
+            matchLabels: { gateway.networking.k8s.io/gateway-name: itsm-gateway }
       ports:
         - { protocol: TCP, port: 80 }
 ---

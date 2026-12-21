@@ -5,7 +5,7 @@ resources:
   - 10-postgres.yaml
   - 20-app.yaml
   - 30-keycloak.yaml
-  - 40-ingress.yaml
+  - 40-gateway.yaml
   - 50-rbac.yaml
   - 60-network-policies.yaml
 configMapGenerator:
