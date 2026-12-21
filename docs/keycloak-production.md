@@ -211,8 +211,10 @@ detected; cookies are not secured` on requests. Then:
 
 ## K5. Read-only root filesystem
 
-First list what the new Keycloak writes (in the minikube node, after a start and
-a login; the method from `security-context.md` S4):
+First list what the new Keycloak writes (after a start and a login; the method
+from `security-context.md` S4). The commands run on the minikube node, not in the
+pod: the container doesn't see its own overlay layers and has neither `sudo` nor
+`crictl`. Open a shell on the node with `minikube ssh`, then:
 
 ```sh
 id=$(sudo crictl ps --name '^keycloak$' -q | head -1)

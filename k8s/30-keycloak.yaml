@@ -34,6 +34,7 @@ spec:
           securityContext:
             allowPrivilegeEscalation: false
             capabilities: { drop: [ ALL ] }
+            readOnlyRootFilesystem: true
           env:
             - name: KC_DB_URL_HOST
               value: postgres
@@ -72,9 +73,13 @@ spec:
             - name: management
               containerPort: 9000
           volumeMounts:
+            - name: data
+              mountPath: /opt/keycloak/data
             - name: realm
               mountPath: /opt/keycloak/data/import
               readOnly: true
+            - name: tmp
+              mountPath: /tmp
           readinessProbe:
             httpGet:
               path: /health/ready
@@ -89,6 +94,10 @@ spec:
               cpu: 1000m
               memory: 1Gi
       volumes:
+        - name: data
+          emptyDir: { }
+        - name: tmp
+          emptyDir: { }
         - name: realm
           projected:
             sources:
