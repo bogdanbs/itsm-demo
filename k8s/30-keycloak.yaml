@@ -1,3 +1,10 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: keycloak
+  namespace: itsm
+automountServiceAccountToken: false
+---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -13,6 +20,7 @@ spec:
       labels:
         app: keycloak
     spec:
+      serviceAccountName: keycloak
       automountServiceAccountToken: false
       securityContext:
         runAsNonRoot: true

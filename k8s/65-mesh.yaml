@@ -6,3 +6,65 @@ metadata:
 spec:
   mtls:
     mode: STRICT
+---
+# Default for the namespace: allow nothing. Applies to every workload in itsm,
+# also future ones, unless an ALLOW policy below matches.
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: allow-nothing
+  namespace: itsm
+spec: { }
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: postgres
+  namespace: itsm
+spec:
+  selector:
+    matchLabels: { app: postgres }
+  action: ALLOW
+  rules:
+    - from:
+        - source:
+            principals:
+              - cluster.local/ns/itsm/sa/itsm-demo
+              - cluster.local/ns/itsm/sa/keycloak
+      to:
+        - operation: { ports: [ "5432" ] }
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: itsm-demo
+  namespace: itsm
+spec:
+  selector:
+    matchLabels: { app: itsm-demo }
+  action: ALLOW
+  rules:
+    - from:
+        - source:
+            principals:
+              - cluster.local/ns/istio-ingress/sa/itsm-gateway-istio
+      to:
+        - operation: { ports: [ "8080" ] }   # not 8787 (debug)
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: keycloak
+  namespace: itsm
+spec:
+  selector:
+    matchLabels: { app: keycloak }
+  action: ALLOW
+  rules:
+    - from:
+        - source:
+            principals:
+              - cluster.local/ns/istio-ingress/sa/itsm-gateway-istio
+              - cluster.local/ns/itsm/sa/itsm-demo   # init container wait-keycloak
+      to:
+        - operation: { ports: [ "8080" ] }   # not 9000 (management, probes only)

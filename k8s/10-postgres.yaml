@@ -1,4 +1,11 @@
 apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: postgres
+  namespace: itsm
+automountServiceAccountToken: false
+---
+apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
   name: postgres-data
@@ -26,6 +33,7 @@ spec:
       labels:
         app: postgres
     spec:
+      serviceAccountName: postgres
       automountServiceAccountToken: false
       securityContext:
         runAsNonRoot: true

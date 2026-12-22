@@ -117,8 +117,21 @@ uses `Recreate`, so the database is down for a few seconds. The app and Keycloak
 reconnect by themselves.
 
 Check A0 again after logging in to the app: you should now see `sa/itsm-demo`
-and `sa/keycloak` as callers. Postgres appears only as a target, in
-`dst.identity`, as `sa/postgres`.
+as a caller (its init containers' connections are short). Postgres appears only
+as a target, in `dst.identity`, as `sa/postgres`.
+
+`sa/keycloak` may be missing: ztunnel logs a connection only when it **closes**,
+and Keycloak's only outgoing connections are its pooled Postgres connections,
+open since the pod started. Restarting Keycloak closes them, and they show up:
+
+```powershell
+kubectl rollout restart deploy/keycloak -n itsm
+kubectl rollout status deploy/keycloak -n itsm
+kubectl logs -n istio-system ds/ztunnel --since=5m | Select-String 'src.identity="[^"]*sa/keycloak"' | Select-Object -Last 2
+```
+
+Expected: `dst.hbone_addr=...:5432`, `dst.identity=".../sa/postgres"` and a
+`duration` as long as the old pod ran.
 
 ## A2. Test pod: before the policies
 
@@ -160,12 +173,17 @@ spec:
 ```
 
 The test runs three connections from one pod: Postgres, Keycloak's main port and
-Keycloak's management port:
+Keycloak's management port. The Service `keycloak` only has port 8080, so
+`keycloak:9000` doesn't exist (ztunnel: `no healthy upstream`). 9000 is
+reachable only through the pod IP, as the kubelet's probes use it. That's enough
+for an attacker inside the cluster, so the test uses the pod IP too. It changes
+when the pod restarts, so set `$test` again before every run:
 
 ```powershell
+$kc = kubectl get pod -n itsm -l app=keycloak -o jsonpath='{.items[0].status.podIP}'
 $test = 'pg_isready -h postgres -p 5432 -t 3; ' +
         'wget -q -O /dev/null -T 3 http://keycloak:8080/realms/itsm/.well-known/openid-configuration && echo "keycloak:8080 ok" || echo "keycloak:8080 FAILED"; ' +
-        'wget -q -O /dev/null -T 3 http://keycloak:9000/health/ready && echo "keycloak:9000 ok" || echo "keycloak:9000 FAILED"'
+        "wget -q -O /dev/null -T 3 http://${kc}:9000/health/ready && echo 'keycloak:9000 ok' || echo 'keycloak:9000 FAILED'"
 
 kubectl run authz-test -n itsm --rm -it --restart=Never --image=postgres:16-alpine `
   --labels="run=authz-test" -- sh -c $test
@@ -277,12 +295,26 @@ kubectl run authz-test -n itsm --rm -it --restart=Never --image=postgres:16-alpi
 Expected: `no response` and twice `FAILED`. The same pod and the same
 NetworkPolicies as in A2. Only the identity check is new.
 
-In the ztunnel log there is a line per denied connection, with `policy` in the
-error message:
+The target's ztunnel logs one line per denied connection, at level `error`,
+with `direction="inbound"`. Filter for the message, not for the pod name: the
+last lines with `authz-test` are only its shutdown messages.
 
 ```powershell
-kubectl logs -n istio-system ds/ztunnel --since=2m | Select-String "authz-test" | Select-Object -Last 5
+kubectl logs -n istio-system ds/ztunnel --since=5m | Select-String "policy rejection" | Select-Object -Last 3
 ```
+
+Shortened:
+
+```
+error access connection complete src.workload="authz-test"
+  src.identity="spiffe://cluster.local/ns/itsm/sa/default"
+  dst.hbone_addr=10.244.x.x:5432 dst.identity="spiffe://cluster.local/ns/itsm/sa/postgres"
+  direction="inbound" bytes_sent=0 bytes_recv=0 duration="0ms"
+  error="connection closed due to policy rejection: allow policies exist, but none allowed"
+```
+
+`dst.hbone_addr` shows the inner port (5432, 8080, 9000): ztunnel decides by it,
+although Calico only saw 15008.
 
 **Borrowed identity:** the same pod, but running as `sa/itsm-demo`:
 
