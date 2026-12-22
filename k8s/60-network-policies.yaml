@@ -22,6 +22,7 @@ spec:
         - podSelector: { matchLabels: { app: keycloak } }
       ports:
         - { protocol: TCP, port: 5432 }
+        - { protocol: TCP, port: 15008 }   # HBONE from ztunnel
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -40,6 +41,7 @@ spec:
             matchLabels: { gateway.networking.k8s.io/gateway-name: itsm-gateway }
       ports:
         - { protocol: TCP, port: http }
+        - { protocol: TCP, port: 15008 }   # HBONE (gateway and ambient callers)
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -59,6 +61,7 @@ spec:
         - podSelector: { matchLabels: { app: itsm-demo } }
       ports:
         - { protocol: TCP, port: http }
+        - { protocol: TCP, port: 15008 }   # HBONE (gateway and ambient callers)
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -103,10 +106,12 @@ spec:
         - podSelector: { matchLabels: { app: postgres } }
       ports:
         - { protocol: TCP, port: 5432 }
+        - { protocol: TCP, port: 15008 }
     - to:
         - podSelector: { matchLabels: { app: keycloak } }
       ports:
         - { protocol: TCP, port: 8080 }
+        - { protocol: TCP, port: 15008 }
     - to:
         - namespaceSelector:
             matchLabels: { kubernetes.io/metadata.name: istio-ingress }
@@ -129,3 +134,21 @@ spec:
         - podSelector: { matchLabels: { app: postgres } }
       ports:
         - { protocol: TCP, port: 5432 }
+        - { protocol: TCP, port: 15008 }
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: kubelet-probes
+  namespace: itsm
+spec:
+  podSelector:
+    matchExpressions:
+      - { key: app, operator: In, values: [itsm-demo, keycloak] }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - ipBlock: { cidr: 169.254.7.127/32 }   # kubelet probes, rewritten by istio-cni
+      ports:
+        - { protocol: TCP, port: 8080 }
+        - { protocol: TCP, port: 9000 }

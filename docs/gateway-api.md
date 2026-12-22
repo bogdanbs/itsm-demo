@@ -67,16 +67,14 @@ e.g. `C:\Tools\istio\` and add that to `PATH` (like `minikube.exe`).
 ```powershell
 istioctl version          # client 1.32.2, "no running Istio pods" is fine
 istioctl x precheck       # checks the cluster before installing
-istioctl install --set profile=ambient --set values.global.platform=minikube --skip-confirmation
+istioctl install --set profile=ambient --skip-confirmation
 ```
 
 - `profile=ambient`: istiod (control plane, also the Gateway API controller),
   `istio-cni` (a DaemonSet that **chains** onto Calico; Calico stays the
   primary CNI) and `ztunnel` (the per-node proxy for the mesh later). The ambient
   profile installs no gateway: Istio creates one per `Gateway` resource.
-- `global.platform=minikube`: required for minikube with the Docker driver,
-  which uses a nonstandard path for the containers' network namespaces.
-  Without it `istio-cni` can't find the pods.
+- Not `global.platform=minikube`: that sets the Docker runtime's netns path (`/var/run/docker/netns`); this cluster runs containerd, which uses the default `/var/run/netns`. Wrong path: pods in the mesh hang in `ContainerCreating` with `failed to Statfs /host/var/run/netns/...`.
 
 Check:
 

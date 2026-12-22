@@ -9,6 +9,7 @@ resources:
   - 45-tls.yaml
   - 50-rbac.yaml
   - 60-network-policies.yaml
+  - 65-mesh.yaml
 configMapGenerator:
   - name: keycloak-realm
     namespace: itsm
@@ -24,6 +25,6 @@ configMapGenerator:
       - itsm-ca.crt=tls/itsm-ca.crt
 images:
   - name: itsm-demo
-    newTag: ceca946
+    newTag: 44a08b2
   - name: itsm-keycloak
     newTag: 7efdaf4
