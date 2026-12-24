@@ -119,6 +119,13 @@ spec:
             matchLabels: { gateway.networking.k8s.io/gateway-name: itsm-gateway }
       ports:
         - { protocol: TCP, port: 443 }
+    - to:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: istio-egress }
+          podSelector:
+            matchLabels: { gateway.networking.k8s.io/gateway-name: waypoint }
+      ports:
+        - { protocol: TCP, port: 15008 }   # HBONE to the egress waypoint
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
