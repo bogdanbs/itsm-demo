@@ -149,6 +149,12 @@
                     alertBox.style.display = 'block';
                 }
             }
+
+            window.handleLookupPush = function (message) {
+                if (message === 'done') {
+                    triggerLookupUiUpdate();
+                }
+            }
         </script>
     </ui:define>
 
@@ -302,6 +308,16 @@
             <f:websocket channel="ticketEditChannel" onopen="handleSocketOpen" onmessage="handleEditUpdate"
                          onclose="handleSocketClose" user="#{request.remoteUser}"/>
 
+            <f:websocket channel="holidayLookupChannel"
+                         scope="view"
+                         onmessage="handleLookupPush"
+                         user="#{request.remoteUser}"/>
+
+            <p:remoteCommand name="triggerLookupUiUpdate"
+                             actionListener="#{holidayController.showLookupGrowl}"
+                             update=":lookupGrowl :editTicketForm:lookupSpinner"
+                             process="@this"/>
+
             <p:remoteCommand name="refreshBanner" update="editBanner" process="@this"/>
             <p:remoteCommand name="notifyRemoteSave" actionListener="#{ticketDetailController.onRemoteSaveNotification}"
                              update="messages" process="@this"/>
@@ -359,6 +375,11 @@
                 sessionStorage.removeItem('pendingTicketId');
             </script>
         </h:form>
+        <p:growl id="lookupGrowl"
+                 for="lookupGrowlKey"
+                 showDetail="true"
+                 life="5000"
+                 sticky="false" />
         <p:dialog id="editTicketDialog"
                   widgetVar="editTicketDialog"
                   onHide="PF('editTicketDueAtPicker').hide()"
@@ -372,6 +393,7 @@
                             globalOnly="true"
                             showDetail="true"
                             closable="true"/>
+
                 <div class="edit-ticket-fields">
                     <p:outputLabel for="title" value="Title"/>
                     <div class="field-control">
@@ -410,7 +432,15 @@
                                       widgetVar="editTicketDueAtPicker"
                                       showTime="true"
                                       hideOnDateTimeSelect="false"
-                                      pattern="dd.MM.yyyy HH:mm"/>
+                                      pattern="dd.MM.yyyy HH:mm">
+                            <p:ajax event="change"
+                                    listener="#{holidayController.checkHolidayDate(ticketDetailController.editTicketForm.dueAtLocal)}"
+                                    process="@this"
+                                    update="dueAt lookupSpinner dialogMessages" />
+                        </p:datePicker>
+                        <h:panelGroup id="lookupSpinner">
+                            <i class="pi pi-spin pi-spinner" style="display: #{holidayController.loading ? 'inline-block' : 'none'}" />
+                        </h:panelGroup>
                         <p:message for="dueAt"/>
                     </div>
                 </div>

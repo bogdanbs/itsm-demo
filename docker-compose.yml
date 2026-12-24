@@ -51,8 +51,13 @@ services:
       CS_PASSWORD: ${ITSM_CS_PASSWORD:?set ITSM_CS_PASSWORD in .env}
       OIDC_PROVIDER_URL: http://host.docker.internal:8081/realms/itsm
       OIDC_CLIENT_SECRET: ${ITSM_OIDC_CLIENT_SECRET:?set ITSM_OIDC_CLIENT_SECRET in .env}
+      HOLIDAY_API_MP_REST_URL: https://date.nager.at
+      HOLIDAY_COUNTRY: CH
+      DEBUG: "true"
+      DEBUG_PORT: "*:8888"
     ports:
       - "8090:8080"
+      - "127.0.0.1:8888:8888"
     security_opt: [ "no-new-privileges:true" ]
     cap_drop: [ ALL ]
     volumes:

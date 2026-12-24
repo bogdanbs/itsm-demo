@@ -135,6 +135,10 @@ spec:
                   key: store-password
             - name: JAVA_TOOL_OPTIONS
               value: -Djavax.net.ssl.trustStore=/truststore/cacerts -Djavax.net.ssl.trustStorePassword=changeit
+            - name: HOLIDAY_API_MP_REST_URL
+              value: http://date.nager.at
+            - name: HOLIDAY_COUNTRY
+              value: CH
           volumeMounts:
             - name: wildfly-configuration
               mountPath: /opt/jboss/wildfly/standalone/configuration
