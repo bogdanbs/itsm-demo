@@ -36,6 +36,7 @@ spec:
             - --http-port=8080
             - --http-management-port=9000
             - --hostname=https://keycloak.itsm.test
+            - --hostname-admin=http://localhost:8190   # admin console via kubectl port-forward
             - --proxy-headers=xforwarded
             - --import-realm
             - --cache=local
