@@ -126,3 +126,26 @@ spec:
       ports:
         - { protocol: UDP, port: 53 }
         - { protocol: TCP, port: 53 }
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: itsm-gateway
+  namespace: istio-ingress
+spec:
+  targetRefs:
+    - kind: Gateway
+      group: gateway.networking.k8s.io
+      name: itsm-gateway
+  action: ALLOW
+  rules:
+    - to:                                   # HTTP: only the redirect to HTTPS
+        - operation:
+            ports: [ "80" ]
+    - to:                                   # the app: everything
+        - operation:
+            hosts: [ itsm.itsm.test, "itsm.itsm.test:*" ]
+    - to:                                   # Keycloak: the itsm realm and static files
+        - operation:
+            hosts: [ keycloak.itsm.test, "keycloak.itsm.test:*" ]
+            paths: [ "/realms/itsm/*", "/resources/*" ]
