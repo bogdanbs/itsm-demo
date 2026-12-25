@@ -309,6 +309,50 @@ Keycloak would no longer be reachable from the browser. The kubelet probes are
 exempt from STRICT (that's what the `169.254.7.127` rewrite is for), so the
 pods stay `Ready`.
 
+## M5. Cleanup: drop the plaintext ports
+
+M1 kept the application ports (5432, 8080, `http`) next to 15008, so the
+migration could go step by step. Since STRICT, nothing uses them between
+meshed pods:
+
+- the app, Keycloak and their init containers (`wait-postgres`,
+  `wait-keycloak`) are in the mesh: ztunnel turns every connection into HBONE
+  on 15008, the application port is only the target inside the tunnel;
+- the ingress gateway speaks HBONE too (`ingress-network-policies.md`: its
+  endpoints are `envoy://connect_originate/...`, its NetworkPolicy only allows
+  15008 towards `itsm`);
+- the kubelet probes have their own policy (`kubelet-probes`), which stays.
+
+A plaintext port in an allow rule is therefore unused, and STRICT would reject
+the connection anyway. Removing it makes the policies say what really happens
+on the wire.
+
+In `k8s/60-network-policies.yaml`, keep only 15008 in these rules:
+
+| Policy | Rule | Remove |
+|---|---|---|
+| `postgres-from-app-and-keycloak` | ingress | `5432` |
+| `itsm-demo-from-gateway` | ingress | `http` |
+| `keycloak-from-gateway-and-app` | ingress | `http` |
+| `itsm-demo-egress` | to postgres | `5432` |
+| `itsm-demo-egress` | to keycloak | `8080` |
+| `keycloak-egress` | to postgres | `5432` |
+
+Not affected: the rule to the ingress gateway (443, the gateway is not in the
+mesh), the rule to the egress waypoint (already 15008 only), `dns-egress` and
+`kubelet-probes`. The comments on the 15008 lines can then go, or say
+"HBONE only".
+
+```powershell
+kubectl apply -k k8s
+kubectl rollout restart deploy/postgres deploy/keycloak deploy/itsm-demo -n itsm
+kubectl get pods -n itsm -w
+```
+
+The restart tests the init containers too: `wait-postgres` and `wait-keycloak`
+must pass. Then check as in M3: login, ticket page, websocket, and a holiday
+lookup (the way to the egress waypoint).
+
 ## Rebuild
 
 Nothing new to install: the `ambient` profile from `gateway-api.md` G0 already
