@@ -79,3 +79,50 @@ spec:
           requestRedirect:
             scheme: https
             statusCode: 301
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny
+  namespace: istio-ingress
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: itsm-gateway
+  namespace: istio-ingress
+spec:
+  podSelector:
+    matchLabels: { gateway.networking.k8s.io/gateway-name: itsm-gateway }
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - ports:                                # from anywhere: browsers and the app
+        - { protocol: TCP, port: 80 }
+        - { protocol: TCP, port: 443 }
+  egress:
+    - to:                                   # meshed backends, HBONE only
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: itsm }
+          podSelector:
+            matchExpressions:
+              - { key: app, operator: In, values: [itsm-demo, keycloak] }
+      ports:
+        - { protocol: TCP, port: 15008 }
+    - to:                                   # istiod: configuration and certificates
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: istio-system }
+          podSelector:
+            matchLabels: { app: istiod }
+      ports:
+        - { protocol: TCP, port: 15012 }
+    - to:                                   # DNS: pilot-agent resolves istiod
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: kube-system }
+          podSelector:
+            matchLabels: { k8s-app: kube-dns }
+      ports:
+        - { protocol: UDP, port: 53 }
+        - { protocol: TCP, port: 53 }
