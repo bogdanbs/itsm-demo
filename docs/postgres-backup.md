@@ -428,10 +428,14 @@ against an empty database. A one-off pod empties it instead:
 
 ```powershell
 kubectl run postgres-wipe -n itsm --rm -i --restart=Never --image=postgres:16-alpine `
-  --overrides='{"spec":{"securityContext":{"runAsUser":70,"runAsGroup":70},"containers":[{"name":"postgres-wipe","image":"postgres:16-alpine","command":["sh","-c","rm -rf /data/pgdata && ls -la /data"],"volumeMounts":[{"name":"data","mountPath":"/data"}]}],"volumes":[{"name":"data","persistentVolumeClaim":{"claimName":"postgres-data"}}]}}'
+  --overrides='{"spec":{"securityContext":{"runAsNonRoot":true,"runAsUser":70,"runAsGroup":70,"seccompProfile":{"type":"RuntimeDefault"}},"containers":[{"name":"postgres-wipe","image":"postgres:16-alpine","command":["sh","-c","rm -rf /data/pgdata && ls -la /data"],"securityContext":{"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]}},"volumeMounts":[{"name":"data","mountPath":"/data"}]}],"volumes":[{"name":"data","persistentVolumeClaim":{"claimName":"postgres-data"}}]}}'
 ```
 
 Expected: an empty listing (only `.` and `..`, maybe `lost+found`).
+
+The pod's `securityContext` meets the Pod Security Standard `restricted` that
+`itsm` enforces (`pod-security.md`); without it the API server rejects the
+pod.
 
 **4. Start Postgres:** it finds an empty data directory and initializes it, like
 on the very first start: `POSTGRES_DB`, then the init scripts (Keycloak's role

@@ -62,7 +62,9 @@ its traffic as the gateway's:
 
 ```powershell
 $gwPod = kubectl get pod -n istio-ingress -l gateway.networking.k8s.io/gateway-name=itsm-gateway -o jsonpath='{.items[0].metadata.name}'
-kubectl debug -n istio-ingress $gwPod -i --quiet --image=curlimages/curl -- sh -c `
+'{"securityContext":{"runAsUser":100}}' | Set-Content "$env:TEMP\debug-curl.json"
+kubectl debug -n istio-ingress $gwPod -i --quiet --image=curlimages/curl `
+  --profile=restricted --custom="$env:TEMP\debug-curl.json" -- sh -c `
   'for u in https://example.com https://kubernetes.default/version; do echo "$u $(curl -sk -m 5 -o /dev/null -w %{http_code} $u)"; done'
 ```
 
@@ -70,6 +72,11 @@ Expected now: an HTTP code for both, e.g. `200` for `example.com` and `200` or
 `401`/`403` for the Kubernetes API. The gateway can reach the internet and the
 API server.
 
+- `--profile=restricted` and `--custom`: `istio-ingress` enforces the Pod
+  Security Standard `restricted` (`pod-security.md`), ephemeral containers
+  included. The profile sets the required `securityContext`; `--custom` adds the
+  numeric user, because the image names its user (`curl_user`) and the kubelet
+  can only verify `runAsNonRoot` with a number.
 - `kubectl debug` adds an ephemeral container to the pod spec. It can't be
   removed. It stays listed until the pod is replaced, e.g. by the next
   `mesh-refresh.ps1` (or `kubectl rollout restart deploy/itsm-gateway-istio -n

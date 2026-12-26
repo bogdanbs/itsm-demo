@@ -5,6 +5,10 @@ metadata:
   labels:
     istio.io/dataplane-mode: ambient
     istio.io/use-waypoint: waypoint     # services in this namespace go through "waypoint"
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: v1.37
+    pod-security.kubernetes.io/warn: restricted
+    pod-security.kubernetes.io/warn-version: latest
 ---
 apiVersion: gateway.networking.k8s.io/v1
 kind: Gateway
@@ -19,6 +23,11 @@ spec:
     - name: mesh
       port: 15008
       protocol: HBONE
+  infrastructure:
+    parametersRef:
+      group: ""
+      kind: ConfigMap
+      name: waypoint-options
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -122,3 +131,17 @@ metadata:
 spec:
   accessLogging:
     - providers: [ { name: envoy } ]
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: waypoint-options
+  namespace: istio-egress
+data:
+  deployment: |
+    spec:
+      template:
+        spec:
+          securityContext:
+            seccompProfile:
+              type: RuntimeDefault
