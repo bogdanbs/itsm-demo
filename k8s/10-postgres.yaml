@@ -54,6 +54,10 @@ spec:
               valueFrom: { secretKeyRef: { name: keycloak-runtime, key: db-username } }
             - name: KC_DB_PASSWORD
               valueFrom: { secretKeyRef: { name: keycloak-runtime, key: db-password } }
+            - name: BACKUP_DB_USERNAME
+              valueFrom: { secretKeyRef: { name: postgres-backup, key: username } }
+            - name: BACKUP_DB_PASSWORD
+              valueFrom: { secretKeyRef: { name: postgres-backup, key: password } }
             - name: POSTGRES_DB
               valueFrom: { secretKeyRef: { name: itsm-db, key: DB_NAME } }
             - name: POSTGRES_USER

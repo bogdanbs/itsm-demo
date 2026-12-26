@@ -3,6 +3,7 @@ kind: Kustomization
 resources:
   - 00-namespace.yaml
   - 10-postgres.yaml
+  - 15-postgres-backup.yaml
   - 20-app.yaml
   - 30-keycloak.yaml
   - 40-gateway.yaml
@@ -20,6 +21,7 @@ configMapGenerator:
     namespace: itsm
     files:
       - init-keycloak-db.sh=postgres/init-keycloak-db.sh
+      - init-backup-role.sh=postgres/init-backup-role.sh
   - name: itsm-ca
     namespace: itsm
     files:

@@ -1,0 +1,77 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: postgres-backup
+  namespace: itsm
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: postgres-backup
+  namespace: itsm
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: postgres-backup
+  namespace: itsm
+spec:
+  schedule: "0 */6 * * *"           # every 6 hours (UTC)
+  startingDeadlineSeconds: 21600    # missed while the PC slept: run once on wake-up
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 600
+      template:
+        metadata:
+          labels: { app: postgres-backup }
+        spec:
+          serviceAccountName: postgres-backup
+          automountServiceAccountToken: false
+          restartPolicy: Never
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 70
+            runAsGroup: 70
+            fsGroup: 70
+            seccompProfile: { type: RuntimeDefault }
+          containers:
+            - name: pg-dump
+              image: postgres:16-alpine
+              command: ["sh", "-c"]
+              args:
+                - |
+                  set -eu
+                  ts=$(date -u +%Y%m%d-%H%M%S)
+                  for db in "$ITSM_DB" keycloak; do
+                    pg_dump -h postgres -d "$db" -Fc -f "/backup/$db-$ts.dump.tmp"
+                    mv "/backup/$db-$ts.dump.tmp" "/backup/$db-$ts.dump"
+                    echo "dumped $db: $(du -h "/backup/$db-$ts.dump" | cut -f1)"
+                    ls -1t /backup/"$db"-*.dump | tail -n +15 | xargs -r rm --
+                  done
+                  ls -l /backup
+              env:
+                - name: PGUSER
+                  valueFrom: { secretKeyRef: { name: postgres-backup, key: username } }
+                - name: PGPASSWORD
+                  valueFrom: { secretKeyRef: { name: postgres-backup, key: password } }
+                - name: ITSM_DB
+                  valueFrom: { secretKeyRef: { name: itsm-db, key: DB_NAME } }
+              securityContext:
+                allowPrivilegeEscalation: false
+                capabilities: { drop: [ ALL ] }
+                readOnlyRootFilesystem: true
+              volumeMounts:
+                - { name: backup, mountPath: /backup }
+          volumes:
+            - name: backup
+              persistentVolumeClaim: { claimName: postgres-backup }
