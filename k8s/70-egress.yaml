@@ -55,6 +55,13 @@ spec:
             matchLabels: { app: itsm-demo }
       ports:
         - { protocol: TCP, port: 15008 }
+    - from: # Prometheus: metrics
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: istio-system }
+          podSelector:
+            matchLabels: { app.kubernetes.io/name: prometheus }
+      ports:
+        - { protocol: TCP, port: 15020 }
   egress:
     - to:                                   # istiod: configuration (xDS) and certificates
         - namespaceSelector:

@@ -112,6 +112,13 @@ spec:
     - ports:                                # from anywhere: browsers and the app
         - { protocol: TCP, port: 80 }
         - { protocol: TCP, port: 443 }
+    - from: # Prometheus: metrics
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: istio-system }
+          podSelector:
+            matchLabels: { app.kubernetes.io/name: prometheus }
+      ports:
+        - { protocol: TCP, port: 15020 }
   egress:
     - to:                                   # meshed backends, HBONE only
         - namespaceSelector:
