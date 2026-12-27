@@ -58,6 +58,10 @@ spec:
               valueFrom: { secretKeyRef: { name: postgres-backup, key: username } }
             - name: BACKUP_DB_PASSWORD
               valueFrom: { secretKeyRef: { name: postgres-backup, key: password } }
+            - name: APP_DB_USERNAME
+              valueFrom: { secretKeyRef: { name: itsm-db-app, key: username } }
+            - name: APP_DB_PASSWORD
+              valueFrom: { secretKeyRef: { name: itsm-db-app, key: password } }
             - name: POSTGRES_DB
               valueFrom: { secretKeyRef: { name: itsm-db, key: DB_NAME } }
             - name: POSTGRES_USER

@@ -58,7 +58,7 @@ spec:
             - name: DB_NAME
               valueFrom: { secretKeyRef: { name: itsm-db, key: DB_NAME } }
             - name: DB_USER
-              valueFrom: { secretKeyRef: { name: itsm-db, key: DB_USER } }
+              valueFrom: { secretKeyRef: { name: itsm-db-app, key: username } }
           command:
             - /bin/sh
             - -c
@@ -115,7 +115,7 @@ spec:
             - name: DB_NAME
               valueFrom: { secretKeyRef: { name: itsm-db, key: DB_NAME } }
             - name: DB_USER
-              valueFrom: { secretKeyRef: { name: itsm-db, key: DB_USER } }
+              valueFrom: { secretKeyRef: { name: itsm-db-app, key: username } }
             - name: OIDC_PROVIDER_URL
               value: https://keycloak.itsm.test/realms/itsm
             - name: OIDC_CLIENT_SECRET

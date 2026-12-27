@@ -128,12 +128,14 @@ kubectl exec -n itsm deploy/postgres -- sh /docker-entrypoint-initdb.d/init-back
 Expected: `CREATE ROLE`.
 
 **Check that it can read but not write.** As the backup role, over the network
-like the CronJob (`-h localhost` forces a password login instead of the
-socket's local trust):
+like the CronJob. `-h "$(hostname -i)"` connects through the pod's own IP, so
+the password is really checked: the Postgres image trusts the socket and
+`127.0.0.1`/`::1` without any password (`security-setup.md` D3), a test via
+`localhost` would succeed with any password:
 
 ```powershell
 kubectl exec -n itsm deploy/postgres -- sh -c `
-  'export PGPASSWORD="$BACKUP_DB_PASSWORD"; psql -h localhost -U "$BACKUP_DB_USERNAME" -d itsm -Atc "select count(*) from itsm.tickets"; psql -h localhost -U "$BACKUP_DB_USERNAME" -d itsm -c "delete from itsm.tickets"'
+  'export PGPASSWORD="$BACKUP_DB_PASSWORD"; psql -h "$(hostname -i)" -U "$BACKUP_DB_USERNAME" -d itsm -Atc "select count(*) from itsm.tickets"; psql -h "$(hostname -i)" -U "$BACKUP_DB_USERNAME" -d itsm -c "delete from itsm.tickets"'
 ```
 
 Expected: the number of tickets, then `ERROR: permission denied for table

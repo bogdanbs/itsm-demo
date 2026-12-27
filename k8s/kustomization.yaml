@@ -22,6 +22,7 @@ configMapGenerator:
     files:
       - init-keycloak-db.sh=postgres/init-keycloak-db.sh
       - init-backup-role.sh=postgres/init-backup-role.sh
+      - init-app-role.sh=postgres/init-app-role.sh
   - name: itsm-ca
     namespace: itsm
     files:
