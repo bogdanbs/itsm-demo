@@ -268,18 +268,165 @@ verified with a number. The I0 command has both.
 ## P3. What stays `privileged`
 
 `istio-system` and `kube-system` get no labels. Without labels the cluster
-default applies, which is `privileged`. ztunnel and istio-cni configure the
+default applies, which is `privileged` (until P4 makes it `baseline` and
+exempts these two namespaces explicitly). ztunnel and istio-cni configure the
 node's network (host namespaces, capabilities, hostPath); Calico and the
 control plane too. That's what they're for; the protection here is who may
 create pods in these namespaces (RBAC), not Pod Security.
+
+## P4. A cluster-wide default instead of `privileged`
+
+P1 to P3 protect the namespaces that carry labels. Every other namespace,
+including every **new** one, still starts as `privileged`: a namespace created
+by a Helm chart, a test, a typo (`-n itms`) accepts a privileged pod with
+hostPath without a word.
+
+The API server can take a default for namespaces **without** labels, from an
+`AdmissionConfiguration` file (`--admission-control-config-file`):
+
+- `enforce: baseline` by default: no privileged pods, no host namespaces, no
+  hostPath; ordinary images without a `securityContext` still run;
+- `warn: restricted`: a warning for everything that isn't hardened;
+- `kube-system` and `istio-system` **exempt**: they need host access by design
+  (P3);
+- namespaces with labels (`itsm`, `istio-ingress`, `istio-egress`) keep their
+  own levels: labels win over the default.
+
+Same mechanism as the etcd encryption (`etcd-encryption.md` F2/F3): a file in
+the node under `/var/lib/minikube/certs` (the API server mounts that
+directory), put there by minikube's file sync, and a start flag.
+
+### P4a. Current state: a new namespace accepts anything
+
+A server-side dry run goes through admission like a real create, but nothing
+is stored:
+
+```powershell
+kubectl create namespace psa-default-test
+$priv = '{"spec":{"containers":[{"name":"priv","image":"busybox","command":["sleep","60"],"securityContext":{"privileged":true}}]}}'
+kubectl run priv -n psa-default-test --image=busybox --dry-run=server -o name --overrides=$priv
+```
+
+Expected: `pod/priv` (accepted). A privileged container: root on the node.
+
+### P4b. The configuration file
+
+In the repo, `minikube/admission-config.yaml` (no secrets in it, so plain in
+git):
+
+```yaml
+apiVersion: apiserver.config.k8s.io/v1
+kind: AdmissionConfiguration
+plugins:
+  - name: PodSecurity
+    configuration:
+      apiVersion: pod-security.admission.config.k8s.io/v1
+      kind: PodSecurityConfiguration
+      defaults:                       # for namespaces without pod-security labels
+        enforce: baseline
+        enforce-version: v1.37
+        warn: restricted
+        warn-version: latest
+      exemptions:
+        namespaces: [kube-system, istio-system]
+```
+
+- **Exemptions** switch Pod Security off for these namespaces completely, labels
+  or not. Unlike a label, an exemption isn't visible in the cluster (`kubectl
+  get ns --show-labels` shows nothing): this file is the documentation.
+- `cert-manager`, `default`, `kube-public`, `kube-node-lease` get `baseline`.
+  cert-manager even meets `restricted` (P0), the others are empty.
+- No `audit`: minikube writes no API server audit log by default.
+
+Copy it into minikube's file sync folder (minikube copies everything under
+`.minikube\files\` into the node at every start):
+
+```powershell
+$dir = "$env:USERPROFILE\.minikube\files\var\lib\minikube\certs\admission"
+New-Item -ItemType Directory -Force $dir | Out-Null
+Copy-Item minikube/admission-config.yaml "$dir\admission-config.yaml"
+```
+
+### P4c. Restart the API server with it
+
+**Both `--extra-config` flags in the same command.** The etcd encryption flag
+is already stored in the profile; pass it again so it can't get lost. Without
+it the API server can no longer read any Secret.
+
+```powershell
+minikube stop
+minikube start `
+  --extra-config=apiserver.encryption-provider-config=/var/lib/minikube/certs/encryption/encryption-config.yaml `
+  --extra-config=apiserver.admission-control-config-file=/var/lib/minikube/certs/admission/admission-config.yaml
+```
+
+Check both flags and the profile:
+
+```powershell
+(kubectl -n kube-system get pod -l component=kube-apiserver -o json | ConvertFrom-Json).items[0].spec.containers[0].command | Select-String "encryption|admission-control-config"
+(Get-Content "$env:USERPROFILE\.minikube\profiles\minikube\config.json" | ConvertFrom-Json).KubernetesConfig.ExtraOptions
+```
+
+Expected: `--encryption-provider-config=...` and
+`--admission-control-config-file=...` in the API server command; both entries
+in `ExtraOptions`.
+
+- **Secrets still readable**: `kubectl get secret itsm-db -n itsm -o
+  jsonpath='{.data.DB_NAME}'` returns a value, the app's pods start.
+- **If the API server doesn't come up** (`kubectl`: connection refused): a typo
+  in the file. Fix it under `.minikube\files\...`, `minikube start` again;
+  `minikube logs | Select-String admission`.
+- Then as after every restart: `minikube tunnel` again, `scripts/mesh-refresh.ps1`.
+
+### P4d. Check
+
+**The new namespace** (P4a again):
+
+```powershell
+kubectl run priv -n psa-default-test --image=busybox --dry-run=server -o name --overrides=$priv
+kubectl run plain -n psa-default-test --image=busybox --dry-run=server -o name -- sleep 60
+```
+
+Expected:
+
+1. `forbidden: violates PodSecurity "baseline:v1.37": privileged (container
+   "priv" must not set securityContext.privileged=true)`;
+2. `pod/plain`, accepted, after a `Warning: would violate PodSecurity
+   "restricted:latest": ...`: an ordinary image passes `baseline`, the warning
+   says what's missing for `restricted`.
+
+**The exemptions**: the same privileged pod in `kube-system` is accepted
+(`kubectl run priv -n kube-system ... --dry-run=server`), and the real thing:
+
+```powershell
+kubectl rollout restart ds/istio-cni-node -n istio-system
+kubectl rollout status ds/istio-cni-node -n istio-system
+scripts/mesh-refresh.ps1
+```
+
+istio-cni and ztunnel come back: they're privileged and use hostPath, and
+`istio-system` is exempt.
+
+**The labeled namespaces** are unchanged: the P1 test (`psa-bad` in `itsm`) is
+still rejected with `restricted:v1.37`, not `baseline`.
+
+```powershell
+kubectl delete namespace psa-default-test
+```
 
 ## Rebuild
 
 Nothing new to install: Pod Security Admission is part of the API server. The
 labels and the gateway options come with `deploy.ps1`.
 
+**New minikube cluster**: copy `minikube/admission-config.yaml` into
+`.minikube\files\...` (P4b) **before** the first `minikube start`, and start with
+both `--extra-config` flags (P4c), together with the other start options. The
+etcd encryption config must be there too (`etcd-encryption.md`).
+
 When minikube gets a newer Kubernetes version: watch for `warn` messages, then
-raise `enforce-version`.
+raise `enforce-version`, in the namespace labels and in
+`minikube/admission-config.yaml` (then restart as in P4c).
 
 ## Compose
 
@@ -289,11 +436,6 @@ Not applicable. The equivalent is in `docker-compose.yml` itself
 
 ## Next
 
-- **A cluster-wide default** (`AdmissionConfiguration` for the API server, e.g.
-  `baseline` everywhere unless labeled otherwise): new namespaces would no
-  longer start as `privileged`. On minikube that's a start flag
-  (`--extra-config=apiserver.admission-control-config-file=...`) plus a file in
-  the node.
 - **`cert-manager`** passes `restricted` too (P0 with that namespace). It's
   installed from upstream manifests, so the label would be a `kubectl label`
   after each install, or a patch in the install step.
