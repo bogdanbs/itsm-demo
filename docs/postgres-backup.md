@@ -300,6 +300,22 @@ kubectl delete job postgres-backup-manual -n itsm
 
 ## B4. Copy off the cluster
 
+**The short way**, once the steps below are understood:
+
+```powershell
+scripts/backup-download.ps1 -Destination <backup-folder>
+```
+
+It does what this section does by hand, for the newest set (all dumps with the
+latest timestamp): a helper pod that mounts the backup PVC **read-only** (no
+network, no credentials), `kubectl cp`, a size check, `age -e -i`, a decrypt
+check against the original's hash, then it deletes the plaintext and the pod.
+It refuses a destination inside the repo and skips a set that's already
+there. The `-KeyFile` parameter defaults to `$env:APPDATA\sops\age\keys.txt`.
+
+The manual way, step by step (and the helper pod for B5 and B6, which needs
+the superuser credentials to restore):
+
 The backup PVC is only reachable through a pod. A helper pod for B4 to B6:
 same label and service account as the CronJob (so the policies let it through),
 the backup PVC mounted, and the **superuser** credentials, because B5 and B6
@@ -504,8 +520,7 @@ docker compose cp postgres:/tmp/itsm.dump itsm.dump
 
 ## Next
 
-- **The app logs in as the superuser** (`itsm-db` `DB_USER` is `POSTGRES_USER`).
-  A separate app role that owns only the `itsm` schema, with Flyway running as
-  that role, would limit what a compromised app can do to the database.
-- **A script for B4** (download, encrypt, delete the plaintext), so copying off
-  the cluster becomes a one-liner and actually happens regularly.
+- **Off-site copies**: `<backup-folder>` on a synced cloud folder or a second
+  drive, so a lost PC doesn't take the backups with it. Keep the age key
+  somewhere else than the backups (e.g. a password manager).
+- The app's own database role: done in `postgres-app-role.md`.
